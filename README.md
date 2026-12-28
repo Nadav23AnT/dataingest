@@ -1,29 +1,29 @@
 <p align="center">
-  <img src="docs/images/banner.png" alt="DataIngest: from a messy file share to a clean knowledge base for AI agents" width="100%">
+  <img src="docs/images/banner.png" alt="Siftgrove. Scattered files in, structured SQL data out." width="100%">
 </p>
 
-<h1 align="center">DataIngest</h1>
+<h1 align="center">Siftgrove</h1>
 
 <p align="center">
-  <strong>Turn a messy file share into a clean, queryable knowledge base for AI agents.</strong>
-</p>
-
-<p align="center">
-  DataIngest scans drives and network shares, filters out the junk locally, uses AI only on the files that rules cannot decide,<br>
-  organizes what is left into a topic forest, uploads it to Google Cloud Storage, and hands you the BigQuery SQL to query it.
+  <strong>Turn scattered files into structured data you can query with SQL.</strong>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Nadav23AnT/dataingest/actions/workflows/build.yml"><img src="https://github.com/Nadav23AnT/dataingest/actions/workflows/build.yml/badge.svg" alt="build"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="license: MIT"></a>
+  Siftgrove collects documents from drives and network shares, drops the junk, and turns every file worth keeping<br>
+  into a row in BigQuery: its type, topic, source, dates and a link to the file, ready for people and AI agents.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Nadav23AnT/siftgrove/actions/workflows/build.yml"><img src="https://github.com/Nadav23AnT/siftgrove/actions/workflows/build.yml/badge.svg" alt="build"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-personal_use_only-B87400.svg" alt="license: personal use only"></a>
   <img src="https://img.shields.io/badge/python-3.11%2B-blue" alt="python 3.11+">
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-lightgrey" alt="platforms">
 </p>
 
 <p align="center">
-  <a href="https://github.com/Nadav23AnT/dataingest/releases/latest/download/DataIngest-windows-x64.exe"><img src="https://img.shields.io/badge/Download_for-Windows-1F3FE0?style=for-the-badge" alt="Download for Windows" height="40"></a>
+  <a href="https://github.com/Nadav23AnT/siftgrove/releases/latest/download/Siftgrove-windows-x64.exe"><img src="https://img.shields.io/badge/Download_for-Windows-1F3FE0?style=for-the-badge" alt="Download for Windows" height="40"></a>
   &nbsp;
-  <a href="https://github.com/Nadav23AnT/dataingest/releases/latest/download/DataIngest-linux-x64"><img src="https://img.shields.io/badge/Download_for-Linux-0E1826?style=for-the-badge" alt="Download for Linux" height="40"></a>
+  <a href="https://github.com/Nadav23AnT/siftgrove/releases/latest/download/Siftgrove-linux-x64"><img src="https://img.shields.io/badge/Download_for-Linux-0E1826?style=for-the-badge" alt="Download for Linux" height="40"></a>
 </p>
 
 <p align="center">
@@ -35,17 +35,24 @@
 </p>
 
 <p align="center">
-  <img src="docs/demo.gif" alt="DataIngest demo" width="100%">
+  <img src="docs/images/how-it-works.png" alt="The flow: files from drives and shares pass free local rules, then a cheap AI model, then a stronger one only for unsure files. What is left is placed in a topic forest and uploaded to Cloud Storage, and every file becomes a row in a BigQuery table. Undecided files go to you, and excluded files keep a recorded reason." width="100%">
+</p>
+
+<p align="center">
+  <img src="docs/demo.gif" alt="Siftgrove demo" width="100%">
 </p>
 
 <p align="center">
   <a href="docs/demo.mp4">Watch the full demo video (MP4)</a>
 </p>
 
-> **Status: early release (0.3.0).** The whole flow is covered by automated tests and has been run end to end against a simulated model and simulated storage. It has **not** yet been validated against live AI providers, Cloud Storage and BigQuery. Treat the first real run as a pilot: start with a small folder.
+> **License: free for personal, non-commercial use only.** Any use in or for a business or another organization needs [written permission](#license) from Nadav Chen.
+
+> **Status: early release (0.4.0).** The whole flow is covered by automated tests and has been run end to end against a simulated model and simulated storage. It has **not** yet been validated against live AI providers, Cloud Storage and BigQuery. Treat the first real run as a pilot: start with a small folder.
 
 <h2 align="center">Contents</h2>
 
+- [What you get](#what-you-get)
 - [Why](#why)
 - [How it works](#how-it-works)
 - [Screenshots](#screenshots)
@@ -64,27 +71,38 @@
 - [Development](#development)
 - [License](#license)
 
+<h2 align="center">What you get</h2>
+
+Before: thousands of files across drives, shares and archives, and nobody can answer "which supplier agreements do we have, and where?"
+
+After: one table with a row for every document.
+
+| file_name | doc_type | topic | source_name | modified_at | gcs_uri |
+|---|---|---|---|---|---|
+| Tender 014.docx | tender | Purchasing | Shared drive | 2026-03-08 | gs://... |
+| Supplier agreement 052.pdf | agreement | Purchasing | Archive | 2025-11-03 | gs://... |
+| Budget plan 031.xlsx | plan | Finance | Shared drive | 2026-05-14 | gs://... |
+
+So the question becomes a query, for you or for an AI agent:
+
+```sql
+SELECT file_name, source_name, modified_at, gcs_uri
+FROM `project.ingest.documents`
+WHERE doc_type = 'agreement'
+ORDER BY modified_at DESC;
+```
+
+**Where it works today:** BigQuery, with the SQL generated for you. The manifest behind it is plain JSON Lines, so other databases can load it too. Ready-made support is planned for [Athena](https://github.com/Nadav23AnT/siftgrove/issues/1) and [Microsoft Fabric](https://github.com/Nadav23AnT/siftgrove/issues/2).
+
+**What a row holds:** facts about the document and a link to it. The text inside the document, and values such as amounts or contract dates, are not extracted into columns yet.
+
 <h2 align="center">Why</h2>
 
 Shared drives are full of duplicates, old versions, drafts, temp files and broken scans. Feeding all of it to AI agents makes them slower, more expensive and less accurate. Sending every file to a model to decide what is worth keeping is expensive too.
 
-DataIngest is built around one idea: **decide as much as possible for free, and spend tokens only where they change the answer.**
+Siftgrove is built around one idea: **decide as much as possible for free, and spend tokens only where they change the answer.**
 
 <h2 align="center">How it works</h2>
-
-```mermaid
-flowchart LR
-    A[Sources<br/>drives, shares] --> B[Local rules<br/>no tokens]
-    B --> C[Local text check<br/>versions, drafts]
-    C --> D[AI, cheap model<br/>short summary only]
-    D -->|unsure| E[AI, stronger model]
-    D --> F[Topic forest]
-    E --> F
-    E -->|still unsure| G[Your review queue]
-    G --> F
-    F --> H[Cloud Storage<br/>+ manifest]
-    H --> I[BigQuery SQL]
-```
 
 | Stage | What happens | Cost |
 |---|---|---|
@@ -122,21 +140,21 @@ flowchart LR
 
 Each link starts the download of the latest single-file build:
 
-- **Windows:** [DataIngest-windows-x64.exe](https://github.com/Nadav23AnT/dataingest/releases/latest/download/DataIngest-windows-x64.exe)
-- **Linux:** [DataIngest-linux-x64](https://github.com/Nadav23AnT/dataingest/releases/latest/download/DataIngest-linux-x64)
+- **Windows:** [Siftgrove-windows-x64.exe](https://github.com/Nadav23AnT/siftgrove/releases/latest/download/Siftgrove-windows-x64.exe)
+- **Linux:** [Siftgrove-linux-x64](https://github.com/Nadav23AnT/siftgrove/releases/latest/download/Siftgrove-linux-x64)
 
-Every build is started on its own system in CI and has to pass a self-test (`--selftest`) before it is published. [All releases](https://github.com/Nadav23AnT/dataingest/releases)
+Every build is started on its own system in CI and has to pass a self-test (`--selftest`) before it is published. [All releases](https://github.com/Nadav23AnT/siftgrove/releases)
 
 On Windows, double-click the file. The binary is not code-signed, so SmartScreen will warn on first launch.
 
 On Linux:
 
 ```bash
-chmod +x DataIngest-linux-x64
-./DataIngest-linux-x64
+chmod +x Siftgrove-linux-x64
+./Siftgrove-linux-x64
 ```
 
-If no desktop toolkit is available (for example on a server), DataIngest opens in your browser instead. You can force that with `--browser`.
+If no desktop toolkit is available (for example on a server), Siftgrove opens in your browser instead. You can force that with `--browser`.
 
 ### From source
 
@@ -145,16 +163,16 @@ Requires Python 3.11 or newer.
 **Windows (PowerShell):**
 
 ```powershell
-git clone https://github.com/Nadav23AnT/dataingest.git
-cd dataingest
+git clone https://github.com/Nadav23AnT/siftgrove.git
+cd siftgrove
 .\run.bat
 ```
 
 **Linux or macOS:**
 
 ```bash
-git clone https://github.com/Nadav23AnT/dataingest.git
-cd dataingest
+git clone https://github.com/Nadav23AnT/siftgrove.git
+cd siftgrove
 ./run.sh
 ```
 
@@ -165,11 +183,11 @@ For a native window on Linux, install a toolkit for [pywebview](https://pywebvie
 ### Build a single file yourself
 
 ```powershell
-.\build.bat          # Windows  ->  dist\DataIngest.exe
+.\build.bat          # Windows  ->  dist\Siftgrove.exe
 ```
 
 ```bash
-./build.sh           # Linux    ->  dist/DataIngest
+./build.sh           # Linux    ->  dist/Siftgrove
 ```
 
 <h2 align="center">Quick start</h2>
@@ -186,7 +204,7 @@ Steps 4 to 7 need Google Cloud. Steps 1 to 3 do not.
 
 <h2 align="center">Google Cloud setup</h2>
 
-DataIngest uses [Application Default Credentials](https://cloud.google.com/docs/authentication/provide-credentials-adc). There is no API key to paste and nothing secret inside the binary.
+Siftgrove uses [Application Default Credentials](https://cloud.google.com/docs/authentication/provide-credentials-adc). There is no API key to paste and nothing secret inside the binary.
 
 ```bash
 gcloud auth application-default login
@@ -204,11 +222,11 @@ The identity needs:
 
 Then open **Connection and target** in the app and fill in the project, region and bucket.
 
-Behind an SSL-inspecting proxy, DataIngest uses the operating system's certificate store.
+Behind an SSL-inspecting proxy, Siftgrove uses the operating system's certificate store.
 
 <h2 align="center">Models and providers</h2>
 
-Gemini on Vertex AI is the default. Press **Fetch available models** and DataIngest reads the Vertex AI model catalog, then sends one tiny call to each text model to see which ones really answer in your project and region. You pick one model per stage from that list:
+Gemini on Vertex AI is the default. Press **Fetch available models** and Siftgrove reads the Vertex AI model catalog, then sends one tiny call to each text model to see which ones really answer in your project and region. You pick one model per stage from that list:
 
 - **First pass** sees every undecided file. Choose a cheap one.
 - **Second opinion** sees only what the first could not decide, and builds the topic forest.
@@ -244,8 +262,8 @@ Measured with one million small text files on a local disk, on a machine with tw
 | Step | Time | Peak memory |
 |---|---|---|
 | Scan, duplicates, versions and text | 3 min 48 s | 51 MB |
-| AI step, DataIngest's own work (simulated model) | 2 min 6 s | 99 MB |
-| Upload and manifest, DataIngest's own work (simulated storage) | 1 min 40 s | 99 MB |
+| AI step, Siftgrove's own work (simulated model) | 2 min 6 s | 99 MB |
+| Upload and manifest, Siftgrove's own work (simulated storage) | 1 min 40 s | 99 MB |
 
 The run database took about 1 GB. Real runs take longer: PDF and Office files are heavier to read, network shares are slower than a local disk, and the AI and upload steps move at the pace of your quota and your line.
 
@@ -332,7 +350,7 @@ WHERE 'procurement_tenders' IN UNNEST(c.path_ids);
 
 <h2 align="center">Settings</h2>
 
-Settings are saved per user (`%LOCALAPPDATA%\drive-ingest-tool` on Windows, `~/.local/share/drive-ingest-tool` on Linux).
+Settings are saved per user (`%LOCALAPPDATA%\siftgrove` on Windows, `~/.local/share/siftgrove` on Linux).
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -353,7 +371,7 @@ Settings are saved per user (`%LOCALAPPDATA%\drive-ingest-tool` on Windows, `~/.
 
 <h2 align="center">Privacy and safety</h2>
 
-- **Read-only on the sources.** DataIngest never deletes, moves or modifies a scanned file. "Excluded" means "not uploaded", with the reason recorded.
+- **Read-only on the sources.** Siftgrove never deletes, moves or modifies a scanned file. "Excluded" means "not uploaded", with the reason recorded.
 - **What the AI sees:** the file name, its last few folder names, type, size, month of modification, and the first 600 characters of text (2,500 for a second opinion). Not the file.
 - **Where it goes:** to the provider you chose. With Gemini on Vertex AI that is your own project. If you add an outside provider, the file names and opening text are sent to it, and the screen says so next to its name.
 - **Local only:** the app's API listens on `127.0.0.1` and requires a token that changes on every launch.
@@ -374,7 +392,7 @@ You are responsible for having the right to process the files you point it at.
 
 <h2 align="center">Contributing</h2>
 
-**Help is welcome, and not only code:** bug reports from real file shares, translations and documentation count just as much. Start with [CONTRIBUTING.md](CONTRIBUTING.md), or open an [issue](https://github.com/Nadav23AnT/dataingest/issues) and say what you would like to take.
+**Help is welcome, and not only code:** bug reports from real file shares, translations and documentation count just as much. Start with [CONTRIBUTING.md](CONTRIBUTING.md), or open an [issue](https://github.com/Nadav23AnT/siftgrove/issues) and say what you would like to take.
 
 Good places to start:
 
@@ -415,6 +433,18 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 <h2 align="center">License</h2>
 
-[MIT](LICENSE). The bundled IBM Plex Sans fonts are under the [SIL Open Font License](app/static/fonts/OFL-IBMPlexSansHebrew.txt).
+The source is public, but this is not an open-source license. See the full [LICENSE](LICENSE).
+
+| Use | Allowed |
+|---|---|
+| Personal, non-commercial use, study and evaluation at home | Yes, free |
+| Forking on GitHub to propose a change | Yes |
+| Any use in or for a business, public body, school or other organization | Only with written permission |
+| Selling it, offering it as a service, or including it in a product | Only with written permission |
+| Distributing it or a changed version elsewhere | Only with written permission |
+
+**To ask for permission,** contact [Nadav Chen on LinkedIn](https://www.linkedin.com/in/nadavchen97) and describe the organization and the use.
+
+Versions 0.1.0 to 0.3.0 were published as DataIngest under the MIT License. The bundled IBM Plex Sans fonts are under the [SIL Open Font License](app/static/fonts/OFL-IBMPlexSansHebrew.txt).
 
 Built by Nadav Chen. [LinkedIn](https://www.linkedin.com/in/nadavchen97) · [GitHub](https://github.com/Nadav23AnT)

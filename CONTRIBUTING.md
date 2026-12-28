@@ -8,11 +8,15 @@ Thank you for looking. Issues, ideas, translations and pull requests are all wel
 - **Pick an area** from the [table in the README](README.md#contributing): AWS, Azure, mail, more sources, OCR, Docker, languages.
 - **Open an issue before a large change,** so we can agree on the shape before you spend the time.
 
+## License of your contribution
+
+Siftgrove is free for personal use, and other uses need written permission from Nadav Chen ([LICENSE](LICENSE)). By opening a pull request you confirm that the work is yours to give, and you allow Nadav Chen to use, change, distribute and license it as part of Siftgrove on any terms, including paid ones. You keep the copyright to your work.
+
 ## Setup
 
 ```
-git clone https://github.com/Nadav23AnT/dataingest.git
-cd dataingest
+git clone https://github.com/Nadav23AnT/siftgrove.git
+cd siftgrove
 ./run.sh --browser        # Windows: .\run.bat --browser
 ```
 

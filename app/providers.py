@@ -25,7 +25,7 @@ PROVIDERS = [
     {"id": "mistral", "name": "Mistral", "family": "mistral", "auth": "key", "env": "MISTRAL_API_KEY",
      "base": "https://api.mistral.ai/v1"},
     {"id": CUSTOM, "name": "OpenAI-compatible endpoint", "family": "custom", "auth": "key_optional",
-     "env": "DATAINGEST_API_KEY"},
+     "env": "SIFTGROVE_API_KEY"},
 ]
 BY_ID = {p["id"]: p for p in PROVIDERS}
 BUSY_STATUS = {408, 409, 429, 500, 502, 503, 504, 529}

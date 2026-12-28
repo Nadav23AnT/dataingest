@@ -6,7 +6,7 @@ labels: bug
 
 **What happened, and what did you expect?**
 
-**System:** Windows / Linux, version of DataIngest
+**System:** Windows / Linux, version of Siftgrove
 
 **Size of the run:** roughly how many files, local disk or network share
 

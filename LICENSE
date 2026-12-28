@@ -1,21 +1,53 @@
-MIT License
+Siftgrove Personal Use License, version 1.0
 
-Copyright (c) 2026 Nadav Chen
+Copyright (c) 2026 Nadav Chen. All rights reserved except as stated below.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+1. What this covers
+   "The software" is the source code, the built programs, the documentation and
+   the images in this repository. "You" is the person using it.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+2. Personal use is allowed, free of charge
+   You may download, run, copy and change the software for your own personal,
+   non-commercial use, such as private projects, study and evaluation at home.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+3. Everything else needs written permission
+   Without prior written permission from Nadav Chen you may not:
+   a. use the software for a commercial or business purpose, whether or not
+      money changes hands;
+   b. use it in or on behalf of a company, public body, school, non-profit or
+      any other organization, including internal use and trials;
+   c. sell it, rent it, offer it as a service, or include it in a product or
+      service;
+   d. publish or distribute the software, or a changed version of it, except
+      as section 4 allows.
+
+4. Contributing
+   You may fork the repository on GitHub and publish changes in that fork in
+   order to propose them to this project. The fork stays under this license.
+
+5. Asking for permission
+   Contact Nadav Chen: https://www.linkedin.com/in/nadavchen97
+   Permission counts only when given in writing, and covers only the use it
+   describes.
+
+6. Keep the notices
+   Every copy, whole or partial, must include this license and the copyright
+   line above.
+
+7. Ending
+   If you break these terms, your rights under this license end at once, and
+   you must stop using the software and delete your copies.
+
+8. Third-party parts
+   Fonts, libraries and other third-party parts remain under their own
+   licenses, which this license does not limit.
+
+9. No warranty
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+   PARTICULAR PURPOSE AND NONINFRINGEMENT. TO THE EXTENT THE LAW ALLOWS, NADAV
+   CHEN IS NOT LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM
+   THE SOFTWARE OR ITS USE.
+
+Versions 0.1.0 to 0.3.0, published under the name DataIngest, were released
+under the MIT License. This license applies from version 0.4.0.

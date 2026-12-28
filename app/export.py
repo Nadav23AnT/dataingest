@@ -102,7 +102,7 @@ def sql_steps(project: str, dataset: str, location: str, manifest_uri: str, raw_
     updates = ",\n    ".join(f"{c} = S.{c}" for c, _, _ in DOCUMENT_COLUMNS if c != "document_id")
     steps = [
         (t("Dataset and documents table (once)"), t("Creates the dataset and the documents table, partitioned by upload day and clustered by topic and source. Every column has a description, so an AI agent understands the table without further explanation."),
-         f"CREATE SCHEMA IF NOT EXISTS {ds}`\nOPTIONS (location = '{location}', description = 'Documents ingested by DataIngest for AI agents.');\n\n"
+         f"CREATE SCHEMA IF NOT EXISTS {ds}`\nOPTIONS (location = '{location}', description = 'Documents ingested by Siftgrove for AI agents.');\n\n"
          f"CREATE TABLE IF NOT EXISTS {ds}.documents` (\n{_columns(DOCUMENT_COLUMNS, True)}\n)\n"
          f"PARTITION BY DATE(ingested_at)\nCLUSTER BY collection_id, source_id\n"
          f"OPTIONS (description = 'One row per ingested document. Files live in Cloud Storage at gcs_uri.');"),

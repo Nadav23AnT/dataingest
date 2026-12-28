@@ -191,3 +191,13 @@ def test_file_names_a_database_cannot_store(tmp_path):
     s = run.status()
     assert s["phase"] == "done" and s["scanned"] == 6 and s["failed"] == 1
     assert run.db.read("SELECT reason FROM files WHERE state='failed'") == [("bad_name",)]
+
+
+def test_settings_move_to_the_new_name(tmp_path, monkeypatch):
+    from app import server
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    (tmp_path / "drive-ingest-tool" / "runs").mkdir(parents=True)
+    (tmp_path / "drive-ingest-tool" / "config.json").write_text("{}")
+    assert server.data_dir() == str(tmp_path / "siftgrove" / "runs")
+    assert (tmp_path / "siftgrove" / "config.json").exists() and not (tmp_path / "drive-ingest-tool").exists()
+    server.data_dir()

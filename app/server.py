@@ -82,7 +82,14 @@ class StartRun(BaseModel):
 
 def data_dir() -> str:
     base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), ".local", "share")
-    d = os.path.join(base, "drive-ingest-tool", "runs")
+    home = os.path.join(base, "siftgrove")
+    old = os.path.join(base, "drive-ingest-tool")         # the name used up to 0.3: keep settings, sources and runs
+    if not os.path.exists(home) and os.path.isdir(old):
+        try:
+            os.rename(old, home)
+        except OSError:                                   # in use by an older copy that is still open
+            home = old
+    d = os.path.join(home, "runs")
     os.makedirs(d, exist_ok=True)
     return d
 
@@ -428,7 +435,7 @@ def create_app(token: str) -> FastAPI:
         folder = os.path.join(os.path.expanduser("~"), "Downloads")
         if not os.path.isdir(folder):
             folder = data_dir()
-        out = os.path.join(folder, time.strftime("drive-ingest-decisions-%Y%m%d-%H%M%S.csv"))
+        out = os.path.join(folder, time.strftime("siftgrove-decisions-%Y%m%d-%H%M%S.csv"))
         with open(out, "w", newline="", encoding="utf-8-sig") as f:  # BOM so Excel reads Hebrew paths
             w = csv.writer(f)
             w.writerow(["kind", "path", "state", "reason", "layer", "size", "sha256"])

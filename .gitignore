@@ -5,4 +5,4 @@ build/
 __pycache__/
 .pytest_cache/
 *.pyc
-dataingest-selftest.txt
+siftgrove-selftest.txt

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run DataIngest from source on Linux or macOS.  ./run.sh [--browser]
+# Run Siftgrove from source on Linux or macOS.  ./run.sh [--browser]
 set -e
 cd "$(dirname "$0")"
 if [ ! -d .venv ]; then

@@ -17,12 +17,12 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            artifact: DataIngest.exe
-            asset: DataIngest-windows-x64.exe
+            artifact: Siftgrove.exe
+            asset: Siftgrove-windows-x64.exe
             data: "app\\static;app\\static"
           - os: ubuntu-latest
-            artifact: DataIngest
-            asset: DataIngest-linux-x64
+            artifact: Siftgrove
+            asset: Siftgrove-linux-x64
             data: "app/static:app/static"
     runs-on: ${{ matrix.os }}
     permissions:
@@ -38,7 +38,7 @@ jobs:
         run: python -m pytest -q tests
       - name: Build single-file binary
         run: >
-          pyinstaller --noconfirm --clean --onefile --windowed --name DataIngest
+          pyinstaller --noconfirm --clean --onefile --windowed --name Siftgrove
           --add-data "${{ matrix.data }}"
           --collect-submodules uvicorn --collect-data docx --collect-data pptx
           launcher.py
@@ -49,7 +49,7 @@ jobs:
         shell: bash
         run: |
           chmod +x "dist/${{ matrix.asset }}"
-          "dist/${{ matrix.asset }}" --selftest || { cat dataingest-selftest.txt; exit 1; }
+          "dist/${{ matrix.asset }}" --selftest || { cat siftgrove-selftest.txt; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.asset }}

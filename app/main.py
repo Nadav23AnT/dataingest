@@ -32,7 +32,7 @@ def main():
     url = f"http://127.0.0.1:{port}/"
 
     def in_browser():
-        print(f"DataIngest is running at {url}  (Ctrl+C to stop)")
+        print(f"Siftgrove is running at {url}  (Ctrl+C to stop)")
         webbrowser.open(url)
         try:
             while True:
@@ -44,7 +44,7 @@ def main():
         return in_browser()
     try:
         import webview
-        app.state.window = webview.create_window("DataIngest (NadavChen)", url, width=1360, height=900, min_size=(900, 640))
+        app.state.window = webview.create_window("Siftgrove (NadavChen)", url, width=1360, height=900, min_size=(900, 640))
         webview.start()
     except Exception as ex:      # no GUI toolkit (common on a Linux server): same app, in the browser
         app.state.window = None

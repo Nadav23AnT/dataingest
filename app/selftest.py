@@ -1,7 +1,7 @@
-"""DataIngest --selftest: proves that a build works on this machine, without a window and without a network.
+"""Siftgrove --selftest: proves that a build works on this machine, without a window and without a network.
 
 Checks the parts a packaged build tends to break: bundled files, document parsers and worker processes.
-Exit code 0 means it passed. On failure the reason is written to dataingest-selftest.txt in the current folder.
+Exit code 0 means it passed. On failure the reason is written to siftgrove-selftest.txt in the current folder.
 """
 import json
 import os
@@ -14,7 +14,7 @@ def run() -> int:
         _check()
         return 0
     except BaseException:
-        with open("dataingest-selftest.txt", "w", encoding="utf-8") as f:
+        with open("siftgrove-selftest.txt", "w", encoding="utf-8") as f:
             f.write(traceback.format_exc())
         return 1
 
