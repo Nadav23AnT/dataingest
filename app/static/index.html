@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="token" content="__TOKEN__">
+<title>DataIngest (NadavChen)</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="bar">
+  <div class="word"><i></i><span dir="ltr">DataIngest <small>(NadavChen)</small></span></div>
+  <button id="settingsBtn" class="plain link">חיבור ויעד</button>
+  <ol class="stops" aria-label="שלבי הריצה">
+    <li id="step1" class="on">הגדרה</li>
+    <li id="step2">מיון</li>
+    <li id="step3">אישור</li>
+    <li id="step4">העלאה</li>
+  </ol>
+</header>
+
+<main id="setup" class="view">
+  <h1>ריצה חדשה</h1>
+  <p class="sentence">
+    לסרוק את <button class="tok path" id="tokSrc" aria-controls="panSrc"></button>,
+    לקחת קבצי <button class="tok" id="tokTypes" aria-controls="panTypes"></button>
+    ולסנן באופן <button class="tok" id="tokLevel" aria-controls="panLevel"></button>.
+  </p>
+
+  <section class="panel" id="panSrc">
+    <div><h2>שלב 1 מתוך 3: מאיפה לסרוק</h2>
+      <p class="mute">מסמנים מקור אחד או כמה. כל מקור נפתח לקריאה בלבד: שום קובץ לא נמחק, לא מוזז ולא משתנה.</p></div>
+    <div id="sources" class="srcs"></div>
+    <p id="noSources" class="mute">עדיין אין מקורות שמורים. מוסיפים את הראשון כאן למטה.</p>
+    <form id="addSrc" class="addsrc">
+      <h2>להוסיף מקור</h2>
+      <p class="mute">תיקייה במחשב הזה, כונן ממופה, או נתיב רשת כמו <span class="path">\\server\share</span>. הגישה היא לפי המשתמש שמריץ את האפליקציה.</p>
+      <div class="pair">
+        <label class="field">שם<input id="srcName" type="text" placeholder="למשל: כונן הנהלה"></label>
+        <label class="field">נתיב<input id="srcPath" type="text" dir="ltr" placeholder="\\server\share\folder"></label>
+      </div>
+      <div id="drives" class="actions"></div>
+      <div class="actions"><button type="submit">להוסיף לרשימה</button><span id="srcError" class="error" role="alert"></span></div>
+    </form>
+    <p class="mute">בהמשך יתווספו כאן גם תיבות דואר של Exchange ו-bucket קיים.</p>
+    <div class="actions"><button id="next1" class="go" disabled>המשך לסוגי הקבצים</button></div>
+  </section>
+
+  <section class="panel" id="panTypes" hidden>
+    <div><h2>שלב 2 מתוך 3: אילו סוגי קבצים לקחת</h2>
+      <p class="mute">רק הסוגים שתסמן ייכנסו למיון. כל השאר יירדו ויירשמו בדוח כ"סוג קובץ שלא נבחר".</p></div>
+    <div class="actions">
+      <button id="pickCommon" class="plain">מסמכים נפוצים</button>
+      <button id="pickAll" class="plain">הכול</button>
+      <button id="pickNone" class="plain">לנקות</button>
+    </div>
+    <div id="types" class="checks"></div>
+    <div class="actions"><button id="next2" class="go" disabled>המשך לרמת הסינון</button></div>
+  </section>
+
+  <section class="panel" id="panLevel" hidden>
+    <div><h2>שלב 3 מתוך 3: כמה להחמיר</h2>
+      <p class="mute">הרמה קובעת מה יורד לבד ומה מגיע אליך לאישור. בוחרים עמודה.</p></div>
+    <div class="scroll-x">
+      <table class="levels" id="levels">
+        <thead><tr><th></th>
+          <th><button data-level="conservative">שמרני<small>שואל אותך הכי הרבה</small></button></th>
+          <th><button data-level="balanced">מאוזן<small>ברירת המחדל</small></button></th>
+          <th><button data-level="strict">אגרסיבי<small>התור שלך הכי קצר</small></button></th>
+        </tr></thead>
+        <tbody>
+          <tr><th scope="row">קבצי מערכת, זמניים וריקים</th><td class="v-drop">יורד לבד</td><td class="v-drop">יורד לבד</td><td class="v-drop">יורד לבד</td></tr>
+          <tr><th scope="row">כפילות מלאה של קובץ אחר</th><td class="v-drop">יורד לבד, נשאר עותק אחד</td><td class="v-drop">יורד לבד, נשאר עותק אחד</td><td class="v-drop">יורד לבד, נשאר עותק אחד</td></tr>
+          <tr><th scope="row">גרסה ישנה של אותו מסמך</th><td class="v-ask">שואל אותך</td><td class="v-drop">יורד לבד</td><td class="v-drop">יורד לבד</td></tr>
+          <tr><th scope="row">שם שמרמז על טיוטה</th><td class="v-keep">נשאר</td><td class="v-ask">שואל אותך</td><td class="v-drop">יורד לבד</td></tr>
+          <tr><th scope="row">סרוק בלי טקסט, מוגן בסיסמה, פגום</th><td class="v-ask">שואל אותך</td><td class="v-ask">שואל אותך</td><td class="v-ask">שואל אותך</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="mute">"יורד" פירושו שהקובץ לא יועלה. הוא נשאר במקור כמו שהוא, וההחלטה רשומה בדוח עם הסיבה.</p>
+    <div class="actions">
+      <button id="startBtn" class="go">להתחיל את הסריקה</button>
+      <span id="setupError" class="error" role="alert"></span>
+    </div>
+  </section>
+</main>
+
+<main id="run" class="view" hidden>
+  <div class="head">
+    <div>
+      <h1 id="runTitle">סורק</h1>
+      <div id="runRoot" class="path mute"></div>
+    </div>
+    <div class="actions">
+      <button id="stopBtn">לעצור</button>
+      <button id="exportBtn" class="plain">לשמור דוח החלטות</button>
+      <button id="newBtn" class="plain" hidden>ריצה חדשה</button>
+      <button id="aiBtn" class="go" hidden>לסווג עם AI</button>
+      <button id="reviewBtn" class="go" hidden>לתור האישור</button>
+      <button id="uploadBtn" class="go" hidden>להעלות</button>
+      <button id="handoffBtn" class="go" hidden>למסך המסירה</button>
+    </div>
+  </div>
+  <p id="runError" class="error" role="alert"></p>
+  <p id="exportMsg" class="path mute" role="status"></p>
+  <p id="aiNote" class="mute" hidden></p>
+
+  <div>
+    <section class="stage" id="stage" aria-label="הקבצים ממוינים לארבע ערימות">
+      <canvas id="sort" aria-hidden="true"></canvas>
+      <div class="stage-info"><strong id="nScanned" class="num">0</strong><span>קבצים נסרקו</span></div>
+      <div id="progress" class="stage-live path"></div>
+      <div class="lbl top" data-x="0.90"><strong>מחכים לסיווג</strong><span class="n num" id="aWait">0</span></div>
+      <div class="lbl top" data-x="0.68"><strong>מודל זול</strong><span id="aFast" class="path"></span></div>
+      <div class="lbl top" data-x="0.46"><strong>מודל חזק</strong><span id="aStrong" class="path"></span></div>
+      <div class="lbl bottom" data-x="0.29"><span class="n num" id="aKeep">0</span>נשארים</div>
+      <div class="lbl bottom" data-x="0.17"><span class="n num" id="aDrop">0</span>יורדים</div>
+      <div class="lbl bottom" data-x="0.06"><span class="n num" id="aAsk">0</span>אליך לאישור</div>
+    </section>
+    <div class="trays" id="trays">
+      <div class="tray" style="--c:var(--keep)"><span>ממשיכים הלאה</span><strong id="tPending" class="num">0</strong><em>מוכנים לשלב הבא</em></div>
+      <div class="tray" style="--c:var(--drop)"><span>הוחרגו</span><strong id="tExcluded" class="num">0</strong><em>לכל אחד סיבה רשומה</em></div>
+      <div class="tray" style="--c:var(--ask)"><span>מחכים לך</span><strong id="tReview" class="num">0</strong><em>יוכרעו בתור האישור</em></div>
+      <div class="tray" style="--c:var(--fail)"><span>נכשלו</span><strong id="tFailed" class="num">0</strong><em>נעולים או בלי הרשאה</em></div>
+    </div>
+  </div>
+  <div id="upBar" class="upbar" hidden><div></div></div>
+  <p id="invariant" class="note num"></p>
+
+  <ol class="track" aria-label="כמה קבצים נשארו אחרי כל שכבה">
+    <li><strong id="trScanned" class="num">0</strong><span>נכנסו</span></li>
+    <li><strong id="nAfterRules" class="num">0</strong><span id="dropRules">אחרי החוקים המקומיים</span></li>
+    <li><strong id="nAfterContent" class="num">0</strong><span id="dropContent">אחרי בדיקת תוכן וגרסאות</span></li>
+    <li><strong id="nAfterAi" class="num">–</strong><span id="aiSub">אחרי סיווג AI</span></li>
+    <li><strong id="nTokens" class="num">0</strong><span id="tokSub">טוקנים של AI עד כאן</span></li>
+  </ol>
+
+  <section id="ctx" class="ctx" hidden>
+    <h2>יער הנושאים</h2>
+    <p class="mute">כל שורש הוא תחום. ענף מתפצל לתתי נושאים רק כשהוא גדול מספיק, ולכן העומק שונה מענף לענף. המקור לא קובע את המבנה: הוא רק מסנן. לחיצה על ענף פותחת עריכה.</p>
+    <div class="filter" id="srcFilter" role="group" aria-label="סינון לפי מקור"></div>
+    <p class="mute"><span id="forestN" class="num">0</span> מסמכים</p>
+    <div class="forest" id="forest"></div>
+    <form id="nodeEdit" class="nodeedit" hidden>
+      <h2 id="neTitle"></h2>
+      <div class="pair">
+        <label class="field">שם<input id="neName" type="text"></label>
+        <div class="actions"><button type="submit" id="neSave">לשמור שם</button></div>
+      </div>
+      <div class="pair">
+        <label class="field">להזיז מתחת ל<select id="neMove"></select></label>
+        <div class="actions"><button type="button" id="neMoveBtn">להזיז</button></div>
+      </div>
+      <div class="pair">
+        <label class="field">למזג לתוך<select id="neMerge"></select></label>
+        <div class="actions"><button type="button" id="neMergeBtn">למזג</button></div>
+      </div>
+      <div class="actions"><button type="button" id="neClose" class="plain">לסגור</button><span id="neError" class="error" role="alert"></span></div>
+    </form>
+    <div class="approve" id="approve" hidden>
+      <p><strong id="approveTitle"></strong><br><span class="mute">הטבלאות ב-BigQuery נגזרות מהמבנה הזה. אפשר ללחוץ על ענף כדי לשנות שם, למזג או להזיז, ואז לאשר. ריצה שלא מוסיפה ענפים מדלגת על השלב הזה.</span></p>
+      <button class="go" id="approveBtn">לאשר את המבנה</button>
+    </div>
+  </section>
+
+  <details class="more">
+    <summary>פירוט ההחלטות</summary>
+    <div class="more-body">
+      <div><h2>לפי סיבה</h2><ul id="reasons" class="bars"></ul><p class="mute">תיקיות שדולגו: <span id="nSkipped" class="num">0</span>. הן רשומות בדוח.</p></div>
+      <div id="typesBlock" hidden><h2>סיומות שלא נבחרו</h2><ul id="extList" class="bars"></ul></div>
+      <div class="wide"><h2>ההחלטות האחרונות</h2><table><thead><tr><th>קובץ</th><th>שכבה</th><th>החלטה</th><th>סיבה</th></tr></thead><tbody id="recent"></tbody></table></div>
+    </div>
+  </details>
+</main>
+
+<main id="review" class="view" hidden>
+  <div class="head">
+    <div>
+      <h1>תור האישור</h1>
+      <p class="mute"><span id="revLeft" class="num">0</span> קבצים מחכים להחלטה שלך.</p>
+    </div>
+    <div class="actions"><button id="backBtn" class="plain">חזרה למיון</button></div>
+  </div>
+  <p id="revError" class="error" role="alert"></p>
+  <p id="revEmpty" class="sentence" hidden>התור ריק. כל קובץ קיבל החלטה.</p>
+  <div class="review" id="revBody">
+    <nav class="groups" id="groups" aria-label="קבוצות לפי סיבה"></nav>
+    <section class="queue">
+      <div class="head">
+        <h2 id="groupTitle"></h2>
+        <div class="actions">
+          <button id="exSel" disabled>להחריג את המסומנים</button>
+          <button id="okSel" class="yes" disabled>לאשר את המסומנים</button>
+        </div>
+      </div>
+      <p id="groupWhy" class="mute"></p>
+      <div class="scroll">
+        <table><thead><tr><th><input id="allBox" type="checkbox" aria-label="לסמן הכול"></th><th>קובץ</th><th>תיקייה</th><th>עודכן</th></tr></thead><tbody id="revRows"></tbody></table>
+      </div>
+      <div class="actions">
+        <button id="okAll" class="plain">לאשר את כל הקבוצה</button>
+        <button id="exAll" class="plain">להחריג את כל הקבוצה</button>
+        <span id="revNote" class="mute"></span>
+      </div>
+    </section>
+    <aside class="sheet" id="detail" hidden>
+      <h2 id="dName"></h2>
+      <div id="dFolder" class="path mute"></div>
+      <div id="dSnippet" class="snippet" hidden></div>
+      <div class="stack">
+        <button id="dOk" class="yes">לאשר<kbd>A</kbd></button>
+        <button id="dEx">להחריג<kbd>X</kbd></button>
+        <button id="dOpen" class="plain">לפתוח את הקובץ</button>
+      </div>
+      <div class="stack">
+        <span class="mute">החלטה לכל התיקייה, שנשמרת גם לריצות הבאות:</span>
+        <button id="dOkFolder" class="plain">תמיד לאשר מהתיקייה הזו</button>
+        <button id="dExFolder" class="plain">תמיד להחריג מהתיקייה הזו</button>
+      </div>
+    </aside>
+  </div>
+</main>
+
+<main id="handoff" class="view" hidden>
+  <div class="head">
+    <div><h1>הכול ב-bucket. מכאן ממשיכים ב-BigQuery</h1><p id="hBucket" class="mute path"></p></div>
+    <div class="actions"><button id="handoffBack" class="plain">חזרה למיון</button></div>
+  </div>
+  <p id="hWarn" class="error" role="alert"></p>
+  <div class="sum" id="hSum"></div>
+  <div class="two">
+    <section class="colls">
+      <h2>הנושאים</h2>
+      <ul id="hColls" class="h"></ul>
+      <p class="mute">המספר ליד כל צומת כולל את כל מה שמתחתיו.</p>
+      <h2>מבנה ה-bucket</h2>
+      <pre id="hLayout"></pre>
+    </section>
+    <section class="sql">
+      <h2>השאילתות, לפי סדר ההרצה</h2>
+      <p class="mute">נבנות מתבנית קבועה ומנתוני הריצה, לא מניסוח של מודל. מעתיקים ומריצים ב-BigQuery.</p>
+      <div id="hSql"></div>
+    </section>
+  </div>
+</main>
+
+<main id="settings" class="view" hidden>
+  <div class="head">
+    <div><h1>חיבור ויעד</h1><p class="mute">לאן הקבצים עולים, ודרך איזה פרויקט ומודלים רץ סיווג ה-AI. נשמר לריצות הבאות.</p></div>
+    <div class="actions"><button id="settingsBack" class="plain">חזרה</button></div>
+  </div>
+  <section class="panel">
+    <h2>יעד</h2>
+    <label class="field">Bucket יעד<input id="setBucket" type="text" dir="ltr" placeholder="gs://bucket-name/prefix"></label>
+    <label class="field">Dataset ב-BigQuery<input id="setDataset" type="text" dir="ltr" placeholder="ingest"></label>
+    <div class="pair">
+      <label class="field">ענף מתפצל כשהוא מעל החלק הזה מהריצה<input id="setSplitRatio" type="number" dir="ltr" step="0.005" min="0" max="1"></label>
+      <label class="field">ולפחות כך וכך מסמכים<input id="setSplitMin" type="number" dir="ltr" step="10" min="2"></label>
+    </div>
+    <p class="mute">הקבצים שעברו סינון עולים ל-bucket במבנה שמשקף את המקור, יחד עם קובצי ה-manifest. שם ה-dataset נכנס לשאילתות המוכנות.</p>
+  </section>
+  <section class="panel">
+    <h2>Google Cloud ו-AI</h2>
+    <div class="pair">
+      <label class="field">Project ID<input id="setProject" type="text" dir="ltr" placeholder="my-project-id"></label>
+      <label class="field">אזור<input id="setLocation" type="text" dir="ltr" placeholder="me-west1"></label>
+    </div>
+    <div class="pair">
+      <label class="field">מודל לסיווג רגיל (הזול)<input id="setFast" type="text" dir="ltr"></label>
+      <label class="field">מודל לחוות דעת שנייה<input id="setStrong" type="text" dir="ltr"></label>
+    </div>
+    <p class="mute">ההזדהות היא לפי מי שמחובר ב-Google Cloud במחשב הזה, בלי מפתח. אם אין התחברות: <span class="path">gcloud auth application-default login</span></p>
+    <div class="actions">
+      <button id="saveSettings" class="go">לשמור</button>
+      <button id="checkAi">לבדוק חיבור ומודלים</button>
+      <span id="setMsg" class="mute" role="status"></span>
+    </div>
+    <p id="setError" class="error" role="alert"></p>
+    <div id="checkOut" hidden>
+      <p id="checkWho"></p>
+      <table><thead><tr><th>מודל</th><th>באזור הזה</th><th>פירוט</th></tr></thead><tbody id="checkRows"></tbody></table>
+      <p class="mute">מודל שעונה כאן אפשר להעתיק לשדות למעלה ולשמור.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="credit">
+  <span>נבנה על ידי נדב חן, AI Platform Engineer</span>
+  <span><a href="https://www.linkedin.com/in/nadavchen97" data-link="linkedin">LinkedIn</a><a href="https://github.com/Nadav23AnT" data-link="github">GitHub</a></span>
+</footer>
+<script src="/static/app.js"></script>
+</body>
+</html>
