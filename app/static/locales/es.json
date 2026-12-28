@@ -154,7 +154,7 @@
  "The defaults suit most cases. When the provider or Cloud Storage is busy, the app slows down by itself and speeds up again.": "Los valores predeterminados sirven en la mayoría de los casos. Si el proveedor o Cloud Storage están ocupados, la aplicación reduce el ritmo sola y luego lo recupera.",
  "Save": "Guardar",
  "Save and test both models": "Guardar y probar ambos modelos",
- "Built by Nadav Chen, AI Platform Engineer": "Creado por Nadav Chen, AI Platform Engineer",
+ "Siftgrove is a source-available project by Nadav Chen. Free for personal use.": "Siftgrove es un proyecto de código disponible de Nadav Chen. Gratis para uso personal.",
  "Text": "Texto",
  "Email": "Correo",
  "Scanned images": "Imágenes escaneadas",

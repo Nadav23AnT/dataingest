@@ -48,7 +48,7 @@
 
 > **License: free for personal, non-commercial use only.** Any use in or for a business or another organization needs [written permission](#license) from Nadav Chen.
 
-> **Status: early release (0.4.0).** The whole flow is covered by automated tests and has been run end to end against a simulated model and simulated storage. It has **not** yet been validated against live AI providers, Cloud Storage and BigQuery. Treat the first real run as a pilot: start with a small folder.
+> **Status: early release (0.4.1).** The whole flow is covered by automated tests and has been run end to end against a simulated model and simulated storage. It has **not** yet been validated against live AI providers, Cloud Storage and BigQuery. Treat the first real run as a pilot: start with a small folder.
 
 <h2 align="center">Contents</h2>
 
@@ -447,4 +447,4 @@ The source is public, but this is not an open-source license. See the full [LICE
 
 Versions 0.1.0 to 0.3.0 were published as DataIngest under the MIT License. The bundled IBM Plex Sans fonts are under the [SIL Open Font License](app/static/fonts/OFL-IBMPlexSansHebrew.txt).
 
-Built by Nadav Chen. [LinkedIn](https://www.linkedin.com/in/nadavchen97) · [GitHub](https://github.com/Nadav23AnT)
+Siftgrove is a source-available project by Nadav Chen. [LinkedIn](https://www.linkedin.com/in/nadavchen97) · [GitHub](https://github.com/Nadav23AnT)

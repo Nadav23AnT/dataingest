@@ -20,7 +20,7 @@ from .i18n import t
 from .scanner import Run
 
 LINKS = {"linkedin": "https://www.linkedin.com/in/nadavchen97",
-         "github": "https://github.com/Nadav23AnT"}
+         "github": "https://github.com/Nadav23AnT/siftgrove"}
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 
 

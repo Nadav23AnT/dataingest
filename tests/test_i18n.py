@@ -33,7 +33,7 @@ def texts_in_code():
     page = re.sub(r"<(\w+)[^>]*data-t=.*?</\1>|<(\w+)[^>]*translate=.no.*?</\2>", "", page, flags=re.S)
     for m in re.findall(r">([^<>]+)<", page):
         text = html.unescape(m).strip()
-        if re.search(r"[a-z]", text) and text not in ("Siftgrove", "(NadavChen)", "LinkedIn", "GitHub", "global", "eu", "us"):
+        if re.search(r"[a-z]", text) and text not in ("Siftgrove", "LinkedIn", "GitHub", "global", "eu", "us"):
             out.add(text)
     return out
 

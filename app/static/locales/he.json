@@ -154,7 +154,7 @@
  "The defaults suit most cases. When the provider or Cloud Storage is busy, the app slows down by itself and speeds up again.": "ברירות המחדל מתאימות לרוב המקרים. כשהספק או Cloud Storage עמוסים, הכלי מאט לבד וחוזר לקצב כשמתפנה.",
  "Save": "לשמור",
  "Save and test both models": "לשמור ולבדוק את שני המודלים",
- "Built by Nadav Chen, AI Platform Engineer": "נבנה על ידי נדב חן, AI Platform Engineer",
+ "Siftgrove is a source-available project by Nadav Chen. Free for personal use.": "Siftgrove הוא פרויקט בקוד גלוי של נדב חן. חופשי לשימוש אישי.",
  "Text": "טקסט",
  "Email": "דוא\"ל",
  "Scanned images": "תמונות סרוקות",

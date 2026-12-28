@@ -154,7 +154,7 @@
  "The defaults suit most cases. When the provider or Cloud Storage is busy, the app slows down by itself and speeds up again.": "Значения по умолчанию подходят в большинстве случаев. Если провайдер или Cloud Storage перегружены, приложение само замедляется, а потом ускоряется.",
  "Save": "Сохранить",
  "Save and test both models": "Сохранить и проверить обе модели",
- "Built by Nadav Chen, AI Platform Engineer": "Автор: Nadav Chen, AI Platform Engineer",
+ "Siftgrove is a source-available project by Nadav Chen. Free for personal use.": "Siftgrove: проект Надава Хена с доступным исходным кодом. Бесплатно для личного использования.",
  "Text": "Текст",
  "Email": "Почта",
  "Scanned images": "Сканы",
