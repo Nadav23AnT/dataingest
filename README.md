@@ -22,7 +22,7 @@
 </p>
 
 > [!WARNING]
-> **Not ready for production (0.5.0).** Siftgrove is an early version under active development. It is covered by automated tests and has run end to end only against a simulated model and simulated storage, **not** yet against live AI providers, Cloud Storage and BigQuery. Try it on a small folder of copies, and do not rely on it for important data.
+> **Not ready for production (0.5.1).** Siftgrove is an early version under active development. It is covered by automated tests and has run end to end only against a simulated model and simulated storage, **not** yet against live AI providers, Cloud Storage and BigQuery. Try it on a small folder of copies, and do not rely on it for important data.
 
 <p align="center">
   <a href="https://github.com/Nadav23AnT/siftgrove/releases/latest/download/Siftgrove-windows-x64.exe"><img src="https://img.shields.io/badge/Download_for-Windows-1F3FE0?style=for-the-badge" alt="Download for Windows" height="40"></a>
