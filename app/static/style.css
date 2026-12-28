@@ -264,3 +264,14 @@ img.mark{background:none;border-radius:0}
 .checkout li{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
 .lastrun{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;background:var(--white);padding:14px 18px;border-inline-start:3px solid var(--signal)}
 .lastrun span{flex:1 1 320px;overflow-wrap:anywhere}
+
+.grid.four{grid-template-columns:repeat(4,minmax(0,1fr))}.grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:860px){.grid.four,.grid.three{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.stack{display:flex;flex-direction:column;gap:16px}
+.pair>button{align-self:flex-end}
+.models .price{margin-inline-start:12px;color:var(--mute);font-size:13px;white-space:nowrap}
+.field input[type=search]{max-width:560px}
+.m-aws{background:#4A5A2C}.m-openrouter{background:#5A3E85}
+.ico,.mark svg{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.ico{width:26px;height:26px;margin-bottom:8px}
+.mark svg{width:68%;height:68%;stroke-width:2.1}

@@ -368,7 +368,7 @@ window.addEventListener('resize', () => { if (!sorter.raf) drawStage(); });
 function renderRun(s) {
   last = s;
   const active = ACTIVE.includes(s.phase);
-  const titles = { scanning: t('Scanning files'), dedup: t('Looking for duplicates'), content: t('Checking content and versions'), ai: t('AI is classifying the rest'), upload: t('Uploading to the bucket'), done: s.delivered ? t('Upload finished') : s.ai.ran ? t('Sorting finished') : t('Local sorting finished'), stopped: t('Run stopped'), error: t('Run failed') };
+  const titles = { scanning: t('Scanning files'), dedup: t('Looking for duplicates'), content: t('Checking content and versions'), ai: t('AI is classifying the rest'), upload: t('Saving to the target'), done: s.delivered ? t('Upload finished') : s.ai.ran ? t('Sorting finished') : t('Local sorting finished'), stopped: t('Run stopped'), error: t('Run failed') };
   $('runTitle').textContent = titles[s.phase] || s.phase;
   $('runRoot').textContent = s.root;
   const upFail = s.upload.failed && !active ? t('Files not uploaded: {n}. They are still on the list, and you can try again.', { n: s.upload.failed }) : '';
@@ -379,7 +379,7 @@ function renderRun(s) {
   if (active) { $('aiBtn').hidden = true; $('aiNote').hidden = true; }
   const toUpload = s.pending - s.upload.done;
   $('uploadBtn').hidden = active || s.review > 0 || aiLeft > 0 || toUpload <= 0 || needsApproval;
-  $('uploadBtn').textContent = s.upload.failed ? t('Retry the files that failed ({n})', { n: toUpload }) : t('Next: upload to the bucket ({n})', { n: toUpload });
+  $('uploadBtn').textContent = s.upload.failed ? t('Retry the files that failed ({n})', { n: toUpload }) : t('Next: save files and table ({n})', { n: toUpload });
   $('handoffBtn').hidden = active || !s.delivered;
   $('handoffBtn').className = toUpload > 0 ? 'plain' : 'go';
   $('upBar').hidden = !s.upload.ran;
@@ -533,9 +533,11 @@ $('approveBtn').onclick = () => structure({ op: 'approve' });
 async function openHandoff() {
   const h = await api('/api/run/handoff');
   $('hBucket').textContent = h.bucket;
+  $('hTitle').textContent = h.target === 'local' ? t('Everything is in the folder, and the SQL table is ready') : h.target === 'aws' ? t('Everything is in the bucket. Continue in Athena') : t('Everything is in the bucket. Continue in BigQuery');
+  $('hSqlTitle').textContent = h.target === 'local' ? t('Queries to start from') : t('Queries, in the order to run them');
   $('hWarn').textContent = h.failed ? t('Files not uploaded: {n}. They are not in the manifest. Go back to sorting to try again.', { n: h.failed }) : '';
   const tile = (n, text) => el('div', {}, el('strong', { class: 'num' }, fmt(n)), el('span', {}, text));
-  $('hSum').replaceChildren(tile(h.documents, t('files in the bucket')), tile(h.collections.length, t('topics in {n} trees', { n: h.forest.length })),
+  $('hSum').replaceChildren(tile(h.documents, t('files saved')), tile(h.collections.length, t('topics in {n} trees', { n: h.forest.length })),
     tile(h.needs_ocr, t('marked "needs OCR"')), tile(h.sources.filter((x) => x.count).length, t('sources')));
   const item = (n) => el('li', {}, el('div', {}, el('b', {}, n.name, ...(n.kids.length || n === n.root ? [el('code', {}, n.id)] : [])), el('span', { class: 'num' }, fmt(n.count))),
     ...(n.kids.length ? [el('ul', {}, ...n.kids.map(item))] : []));
@@ -543,7 +545,7 @@ async function openHandoff() {
   const pad = (a, b) => a + ' '.repeat(Math.max(2, 34 - a.length)) + b;
   $('hLayout').textContent = [h.bucket, '  raw/', ...h.sources.filter((x) => x.count).map((x) => pad(`    ${x.id}/`, `${fmt(x.count)}  ${x.name}`)),
     '  manifest/', `    run_id=${h.run_id}/`, pad('      documents-*.jsonl', `${fmt(h.documents)} rows`),
-    pad('      collections.jsonl', `${fmt(h.collections.length)} rows`)].join('\n');
+    pad('      collections.jsonl', `${fmt(h.collections.length)} rows`), ...(h.target === 'local' ? [pad('  siftgrove.db', 'SQLite: documents, collections')] : [])].join('\n');
   $('hSql').replaceChildren(...h.sql.map((q, i) => {
     const pre = el('pre', {}, q.sql);
     const btn = el('button', {}, t('Copy'));
@@ -712,18 +714,21 @@ document.addEventListener('keydown', (ev) => {
 });
 
 /* ---------- settings ---------- */
-const SET = { project: 'setProject', location: 'setLocation', bucket: 'setBucket', bq_dataset: 'setDataset', split_ratio: 'setSplitRatio', split_min: 'setSplitMin',
+const SET = { project: 'setProject', location: 'setLocation', bucket: 'setBucket', s3_bucket: 'setS3', local_dir: 'setDir', bq_dataset: 'setDataset', aws_region: 'setAwsRegion', split_ratio: 'setSplitRatio', split_min: 'setSplitMin',
   base_url: 'setBase', content_language: 'setTopicLang', claude_location: 'setClaudeLoc', scan_workers: 'setScanW', extract_workers: 'setExtractW', ai_workers: 'setAiW', upload_workers: 'setUploadW' };
 const pick = { fast: { provider: 'vertex', model: '' }, strong: { provider: 'vertex', model: '' } };
-let provs = [], modelList = { groups: [], for: '' }, claudeOn = 0, showOff = false;
+const use = { ai: 'google', target: 'google' };
+let provs = [], modelList = { groups: [], for: '' }, showOff = false;
 const prov = (id) => provs.find((p) => p.id === id) || { name: id, family: 'custom' };
 
-// our own marks: a letter on a tint. A file in static/providers/ takes its place.
-const MARKS = { gemini: 'G', claude: 'C', openai: 'O', deepseek: 'D', mistral: 'M', custom: '⌁' };
+// our own symbols, from the sprite in index.html. A file in static/providers/ takes its place.
+const MARKS = { gemini: 'twins', claude: 'talk', openai: 'door', deepseek: 'deep', mistral: 'wind', aws: 'layers', openrouter: 'sign', custom: 'server' };
 function mark(id) {
   const p = prov(id);
   if (p.icon) return el('img', { class: 'mark', src: p.icon, alt: '' });
-  return el('span', { class: 'mark m-' + p.family, 'aria-hidden': 'true' }, MARKS[p.family] || '?');
+  const m = el('span', { class: 'mark m-' + p.family, 'aria-hidden': 'true' });
+  m.innerHTML = `<svg><use href="#i-${MARKS[p.family] || 'server'}"/></svg>`;
+  return m;
 }
 
 function readSettings() {
@@ -731,15 +736,64 @@ function readSettings() {
     const f = $(id);
     return [k, f.type === 'number' ? (f.value === '' ? null : Number(f.value)) : f.value.trim()];
   }));
-  return { ...out, claude_on_vertex: claudeOn, provider_fast: pick.fast.provider, model_fast: pick.fast.model, provider_strong: pick.strong.provider, model_strong: pick.strong.model };
+  return { ...out, ai_service: use.ai, target: use.target, other_provider: $('keyProvider').value, provider_fast: pick.fast.provider, model_fast: pick.fast.model, provider_strong: pick.strong.provider, model_strong: pick.strong.model };
 }
 function fillSettings(cfg) {
   Object.entries(SET).forEach(([k, id]) => { $(id).value = cfg[k] ?? ''; });
-  claudeOn = cfg.claude_on_vertex;
+  use.ai = cfg.ai_service; use.target = cfg.target;
+  $('keyProvider').value = cfg.other_provider;
   Object.assign(pick.fast, { provider: cfg.provider_fast, model: cfg.model_fast });
   Object.assign(pick.strong, { provider: cfg.provider_strong, model: cfg.model_strong });
   $('aFast').replaceChildren(mark(cfg.provider_fast), cfg.model_fast);
   $('aStrong').replaceChildren(mark(cfg.provider_strong), cfg.model_strong);
+  syncChoice();
+}
+function syncChoice() {
+  document.querySelectorAll('[data-ai]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.ai === use.ai));
+  document.querySelectorAll('[data-target]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.target === use.target));
+  const keyed = use.ai === 'openrouter' || use.ai === 'other';
+  $('keyBox').hidden = !keyed; $('providerField').hidden = use.ai !== 'other';
+  $('leaves').hidden = !keyed || (use.ai === 'other' && $('keyProvider').value === 'custom');
+  $('googleBox').hidden = use.ai !== 'google' && use.target !== 'google';
+  $('claudeField').hidden = use.ai !== 'google';
+  $('awsBox').hidden = use.ai !== 'aws' && use.target !== 'aws';
+  $('gsField').hidden = use.target !== 'google'; $('s3Field').hidden = use.target !== 'aws';
+  $('dirField').hidden = use.target !== 'local'; $('pickDir').hidden = use.target !== 'local' || !canPick;
+  $('dsField').hidden = use.target === 'local';
+  if (keyed) syncProvider();
+  renderChosen();
+}
+function renderChosen() {
+  $('chosen').textContent = pick.fast.model || pick.strong.model ? `${t('First pass')}: ${pick.fast.model || '–'}  |  ${t('Second opinion')}: ${pick.strong.model || '–'}` : '';
+}
+let canPick = false;
+api('/api/config').then((c) => { canPick = c.has_dialog; syncChoice(); }).catch(() => {});
+$('pickDir').onclick = async () => { const r = await post('/api/pick-folder').catch(() => null); if (r && r.path) $('setDir').value = r.path; };
+// a new choice is saved at once, so the account and model parts below always speak about it
+async function choose(what, value) {
+  if (use[what] === value) return;
+  use[what] = value;
+  if (what === 'ai') {                       // follow with the target, unless one was already set up
+    const set = { google: 'setBucket', aws: 'setS3', local: 'setDir' }[use.target];
+    if (use.target === 'local' || !$(set).value.trim()) use.target = value === 'google' || value === 'aws' ? value : 'local';
+  }
+  $('setError').textContent = ''; $('setMsg').textContent = ''; $('modelsMsg').textContent = ''; $('findModel').value = '';
+  syncChoice();
+  try { fillSettings(await post('/api/settings', readSettings())); } catch (e) { $('setError').textContent = e.message; return; }
+  await refresh();
+}
+document.querySelectorAll('[data-ai]').forEach((b) => { b.onclick = () => choose('ai', b.dataset.ai); });
+document.querySelectorAll('[data-target]').forEach((b) => { b.onclick = () => choose('target', b.dataset.target); });
+/* load the state of what is on screen, and the models once the service can be reached */
+async function refresh() {
+  const cfg = await api('/api/settings');
+  modelList = await api('/api/models');
+  if (modelList.for !== cfg.models_key) modelList = { groups: [], for: '' };
+  renderModels();
+  const [g, a] = await Promise.all([$('googleBox').hidden ? null : checkGoogle(), $('awsBox').hidden ? null : checkAws()]);
+  const ready = { google: g && g.state === 'ok' && cfg.project && cfg.location, aws: a && a.state === 'ok' && cfg.aws_region,
+    openrouter: prov('openrouter').key, other: prov(cfg.other_provider).key || (cfg.other_provider === 'custom' && cfg.base_url) }[use.ai];
+  if (ready && !modelList.groups.length) await loadModels();
 }
 
 function radio(which, provider, m) {
@@ -747,13 +801,15 @@ function radio(which, provider, m) {
   const r = el('input', { type: 'radio', name: 'pick-' + which, 'aria-label': t(which === 'fast' ? 'First pass' : 'Second opinion') + ': ' + m.id });
   r.checked = on;
   r.disabled = !m.ok && !on;
-  r.onchange = () => { Object.assign(pick[which], { provider, model: m.id }); $('setMsg').textContent = t('The choice is not saved yet.'); };
+  r.onchange = () => { Object.assign(pick[which], { provider, model: m.id }); renderChosen(); $('setMsg').textContent = t('The choice is not saved yet.'); };
   return el('td', { class: 'pick' }, r);
 }
 function renderModels() {
   const table = $('modelTable');
   table.querySelectorAll('tbody').forEach((b) => b.remove());
-  let off = 0, on = 0;
+  let off = 0, on = 0, shown = 0;
+  const all = modelList.groups.reduce((n, g) => n + g.models.length, 0), want = $('findModel').value.trim().toLowerCase();
+  $('findField').hidden = all <= 25;
   modelList.groups.forEach((g) => {
     const p = prov(g.provider), body = el('tbody', {});
     body.append(el('tr', { class: 'grp' }, el('th', { colspan: '4', scope: 'rowgroup' }, mark(g.provider), p.name,
@@ -763,98 +819,135 @@ function renderModels() {
       const chosen = ['fast', 'strong'].some((w) => pick[w].provider === g.provider && pick[w].model === m.id);
       if (m.ok) on++; else off++;
       if (!m.ok && !showOff && !chosen) return;
-      body.append(el('tr', { class: m.ok ? '' : 'off' }, el('td', { class: 'name' }, mark(g.provider), el('span', { class: 'path' }, m.id)),
+      if (all > 25 && !chosen && (want ? !want.split(/\s+/).every((w) => m.id.toLowerCase().includes(w)) : false)) return;
+      if (all > 25 && !chosen && ++shown > 40) return;
+      body.append(el('tr', { class: m.ok ? '' : 'off' }, el('td', { class: 'name' }, mark(g.provider), el('span', { class: 'path' }, m.id), m.price ? el('small', { class: 'price', dir: 'ltr' }, `$${m.price[0]} / $${m.price[1]}`) : ''),
         radio('fast', g.provider, m), radio('strong', g.provider, m),
         el('td', { class: m.ok ? 's-ok' : 's-no', title: m.note }, m.ok ? t('available') : t('not available'), !m.ok && showOff ? el('span', { class: 'why path' }, m.note) : '')));
     });
     table.append(body);
   });
+  if (shown > 40) table.append(el('tbody', {}, el('tr', {}, el('td', { colspan: '4', class: 'mute' }, t('{n} more. Search to narrow the list.', { n: shown - 40 })))));
   table.hidden = !modelList.groups.length;
   $('showOff').hidden = !off;
   $('showOff').textContent = showOff ? t('Hide unavailable models') : t('Also show {n} that are unavailable in this project and region', { n: off });
   return on;
 }
+$('findModel').oninput = renderModels;
 $('showOff').onclick = () => { showOff = !showOff; renderModels(); };
 
 async function loadModels() {
-  if (!$('setProject').value.trim() || !$('setLocation').value.trim()) { $('modelsMsg').textContent = t('Fill in the Project ID and region to fetch the list.'); return; }
+  if (use.ai === 'google' && (!$('setProject').value.trim() || !$('setLocation').value.trim())) { $('modelsMsg').textContent = t('Fill in the Project ID and region to fetch the list.'); return; }
   $('loadModels').disabled = true;
-  $('modelsMsg').textContent = t('Fetching the list and testing each model in your project and region.');
+  $('modelsMsg').textContent = use.ai === 'google' || use.ai === 'aws' ? t('Fetching the list and testing each model in your project and region.') : t('Fetching the list.');
   try {
     modelList = await post('/api/models', readSettings());
-    const n = renderModels();
-    $('modelsMsg').textContent = n ? t('Available models: {n}. Choose one for each stage and save.', { n }) : t('No available model was found. See the table for details.');
+    fillSettings(modelList.settings);
+    const n = renderModels(), priced = modelList.groups.some((g) => g.models.some((m) => m.price));
+    $('modelsMsg').textContent = (n ? t('Available models: {n}. A starting pair is already chosen where one was missing.', { n }) : t('No available model was found. See the table for details.'))
+      + (priced ? ' ' + t('Prices are for a million tokens in and out.') : '');
   } catch (e) { $('modelsMsg').textContent = e.message; }
   $('loadModels').disabled = false;
 }
 $('loadModels').onclick = loadModels;
 
+/* ---------- API keys ---------- */
+const keyId = () => (use.ai === 'openrouter' ? 'openrouter' : $('keyProvider').value);
 function syncProvider() {
-  const p = prov($('keyProvider').value), claude = p.id === 'vertex_claude', custom = p.id === 'custom';
-  const active = claude ? !!claudeOn : custom ? !!$('setBase').value : !!p.key;
-  $('keyField').hidden = claude; $('baseField').hidden = !custom; $('claudeField').hidden = !claude;
-  $('dropProvider').hidden = !active || p.key === 'env';
+  const p = prov(keyId()), custom = p.id === 'custom';
+  $('baseField').hidden = !custom;
+  $('dropProvider').hidden = p.key !== 'saved';
+  $('getKey').hidden = p.id !== 'openrouter' || !!p.key;
+  $('keyMsg').className = p.key ? 's-ok' : 'mute';
   $('keyMsg').textContent = p.key === 'env' ? t('The key comes from the environment variable {env}.', { env: p.env }) : p.key === 'saved' ? t('A key is saved.') : '';
-  $('keyValue').value = '';
 }
-$('keyProvider').onchange = syncProvider;
+$('keyProvider').onchange = async () => {
+  $('keyValue').value = ''; $('modelsMsg').textContent = '';
+  syncChoice();
+  try { fillSettings(await post('/api/settings', readSettings())); await refresh(); } catch (e) { $('setError').textContent = e.message; }
+};
 async function setProvider(add) {
-  const p = prov($('keyProvider').value);
+  const p = prov(keyId()), key = $('keyValue').value.trim();
   try {
-    if (p.id === 'vertex_claude') claudeOn = add ? 1 : 0;
-    else {
-      const key = $('keyValue').value.trim();
-      if (p.id === 'custom' && !add) $('setBase').value = '';
-      if (add && p.auth === 'key' && !key && !p.key) { $('keyMsg').textContent = t('The key is missing.'); return; }
-      if (key || !add) provs = await post('/api/keys', { provider: p.id, key: add ? key : '' });
-    }
+    if (add && p.auth === 'key' && !key && !p.key) { $('keyMsg').textContent = t('The key is missing.'); return; }
+    if (add && p.id === 'custom' && !$('setBase').value.trim()) { $('keyMsg').textContent = t('Fill in the address of the server.'); return; }
+    if (key || !add) provs = await post('/api/keys', { provider: p.id, key: add ? key : '' });
+    $('keyValue').value = '';
     syncProvider();
-    await loadModels();
-  } catch (e) { $('keyMsg').textContent = e.message; }
+    if (add) await loadModels(); else { modelList = { groups: [], for: '' }; renderModels(); $('modelsMsg').textContent = ''; }
+  } catch (e) { $('keyMsg').className = 'mute'; $('keyMsg').textContent = e.message; }
 }
 $('addProvider').onclick = () => setProvider(true);
 $('dropProvider').onclick = () => setProvider(false);
+$('getKey').onclick = () => post('/api/open-link/openrouter');
 
-/* ---------- Google Cloud sign-in ---------- */
+/* ---------- Google Cloud account ---------- */
 let signTimer = 0;
-function renderSignIn(s) {
-  const running = s.state === 'running', ok = s.state === 'ok', missing = !s.gcloud && !ok && s.state !== 'unknown';
-  $('signIn').hidden = running || !s.gcloud;
+async function checkGoogle(waited) {
+  clearTimeout(signTimer);
+  let s;
+  try { s = await api('/api/google'); } catch (e) { $('signMsg').textContent = e.message; return null; }
+  const running = s.state === 'running', ok = s.state === 'ok';
+  $('signIn').hidden = running || !s.can_sign_in; $('signIn').className = ok ? 'plain' : '';
   $('signIn').textContent = ok ? t('Switch user') : t('Sign in with Google');
-  $('signIn').className = ok ? 'plain' : '';
-  $('signCancel').hidden = !running;
-  $('getGcloud').hidden = !missing; $('signAgain').hidden = !missing;
+  $('signCancel').hidden = !running; $('saFile').hidden = running; $('signOut').hidden = !s.saved;
   const text = running ? t('Finish signing in, in the browser window that opened.')
     : ok ? (s.account ? t('Signed in as {account}.', { account: s.account }) : t('Signed in to Google Cloud.'))
-    : missing ? t('The gcloud tool is not installed on this computer. Install it, then sign in here.')
     : s.state === 'expired' ? t('The sign-in has expired. Sign in again.')
     : s.state === 'unknown' ? t('A sign-in was found, but Google could not be reached to check it.')
     : t('Not signed in to Google Cloud.');
   $('signMsg').className = ok ? 's-ok' : 'mute';
   $('signMsg').textContent = s.error ? text + ' ' + s.error : text;
+  if (running) signTimer = setTimeout(() => checkGoogle(true), 1500);
+  else if (waited && ok && use.ai === 'google' && $('setProject').value.trim() && $('setLocation').value.trim()) loadModels();
+  return s;
 }
-async function checkSignIn(waited) {
-  clearTimeout(signTimer);
-  let s;
-  try { s = await api('/api/signin'); } catch (e) { $('signMsg').textContent = e.message; return; }
-  renderSignIn(s);
-  if (s.state === 'running') signTimer = setTimeout(() => checkSignIn(true), 1500);
-  else if (waited && s.state === 'ok' && $('setProject').value.trim() && $('setLocation').value.trim()) loadModels();
-}
-$('signIn').onclick = async () => {
-  try { await post('/api/signin'); checkSignIn(true); } catch (e) { $('signMsg').textContent = e.message; }
+const google = async (path, method, body) => {
+  try { const r = await api('/api/google' + path, { method, body: body && JSON.stringify(body) }); checkGoogle(true); return r; } catch (e) { $('signMsg').className = 'mute'; $('signMsg').textContent = e.message; return null; }
 };
-$('signCancel').onclick = async () => { await api('/api/signin', { method: 'DELETE' }).catch(() => {}); checkSignIn(); };
-$('getGcloud').onclick = () => post('/api/open-link/gcloud');
-$('signAgain').onclick = () => checkSignIn();
+$('signIn').onclick = () => google('/signin', 'POST');
+$('signCancel').onclick = () => google('/signin', 'DELETE');
+$('signOut').onclick = () => google('', 'DELETE');
+$('saFile').onclick = () => $('saInput').click();
+$('saInput').onchange = async () => {
+  const f = $('saInput').files[0];
+  $('saInput').value = '';
+  if (!f) return;
+  const r = await google('/file', 'POST', { text: f.size < 100000 ? await f.text() : '' });
+  if (r && r.project && !$('setProject').value.trim()) $('setProject').value = r.project;
+};
+
+/* ---------- AWS account ---------- */
+function renderAws(s) {
+  const ok = s.state === 'ok';
+  $('awsMsg').className = ok ? 's-ok' : 'mute';
+  $('awsMsg').textContent = ok ? t('Connected as {account}.', { account: s.account }) : s.state === 'none' ? t('Not connected to AWS.')
+    : s.state === 'expired' ? t('AWS did not accept the keys: {error}', { error: s.error }) : t('Keys were found, but AWS could not be reached to check them.');
+  $('awsKeys').hidden = ok; $('awsEdit').hidden = !ok; $('awsOut').hidden = !s.saved;
+  return s;
+}
+async function checkAws() { try { return renderAws(await api('/api/aws')); } catch (e) { $('awsMsg').textContent = e.message; return null; } }
+$('awsEdit').onclick = () => { $('awsKeys').hidden = false; $('awsId').focus(); };
+$('awsOut').onclick = async () => renderAws(await api('/api/aws', { method: 'DELETE' }));
+$('awsId').onpaste = (ev) => {              // the portal's block: export AWS_ACCESS_KEY_ID="..." or aws_access_key_id=...
+  const text = ev.clipboardData.getData('text'), get = (name) => (text.match(new RegExp(name + '\\s*=\\s*["\']?([^"\'\\s]+)', 'i')) || [])[1];
+  if (!get('aws_access_key_id')) return;
+  ev.preventDefault();
+  $('awsId').value = get('aws_access_key_id'); $('awsSecret').value = get('aws_secret_access_key') || ''; $('awsToken').value = get('aws_session_token') || '';
+};
+$('awsSave').onclick = async () => {
+  try {
+    await post('/api/settings', readSettings());         // the region is part of the check
+    const s = renderAws(await post('/api/aws', { access_key: $('awsId').value, secret_key: $('awsSecret').value, session_token: $('awsToken').value }));
+    if (s.state === 'ok') { ['awsId', 'awsSecret', 'awsToken'].forEach((id) => { $(id).value = ''; }); if (use.ai === 'aws') await loadModels(); }
+  } catch (e) { $('awsMsg').className = 'mute'; $('awsMsg').textContent = e.message; }
+};
 
 async function openSettings() {
   $('setMsg').textContent = ''; $('setError').textContent = ''; $('checkOut').hidden = true; $('modelsMsg').textContent = '';
-  const cfg = await api('/api/settings');
-  modelList = await api('/api/models');
-  fillSettings(cfg); renderModels(); syncProvider(); show('settings');
-  checkSignIn();
-  if (cfg.project && cfg.location && modelList.for !== `${cfg.project}/${cfg.location}`) loadModels();
+  fillSettings(await api('/api/settings'));
+  renderModels(); show('settings');
+  refresh().catch((e) => { $('setError').textContent = e.message; });
 }
 $('settingsBtn').onclick = openSettings;
 $('settingsBack').onclick = () => { show(lastView); if (lastView === 'run' && last && !ACTIVE.includes(last.phase)) loadAiEstimate(); };
@@ -895,7 +988,7 @@ async function restore() {
   if (!kept) return;
   sel.types = new Set(kept.types); sel.level = kept.level; sel.sources = new Set(kept.sources);
   renderSources(await api('/api/sources')); syncTypes(); syncLevel(); goStep(kept.reached);
-  if (kept.settings) { await openSettings(); fillSettings(kept.settings); renderModels(); syncProvider(); }
+  if (kept.settings) { await openSettings(); fillSettings(kept.settings); renderModels(); }
 }
 
 /* ---------- continue the last run ---------- */
@@ -914,7 +1007,7 @@ document.querySelectorAll('a[data-link]').forEach((a) => {
 
 api('/api/providers').then(async (list) => {
   provs = list;
-  $('keyProvider').replaceChildren(...provs.filter((p) => p.id !== 'vertex').map((p) => el('option', { value: p.id }, t(p.name))));
+  $('keyProvider').replaceChildren(...provs.filter((p) => p.auth.startsWith('key') && p.id !== 'openrouter').map((p) => el('option', { value: p.id }, t(p.name))));
   fillSettings(await api('/api/settings'));
   await setupReady;
   await restore();

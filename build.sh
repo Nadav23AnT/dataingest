@@ -10,7 +10,7 @@ python3 -m venv --clear .venv-build
   --add-data "app/static:app/static" \
   --add-data "LICENSE:." --add-data "NOTICE:." \
   --add-data "build/licenses/THIRD-PARTY-LICENSES.txt:." \
-  --exclude-module readline \
+  --exclude-module readline --additional-hooks-dir packaging/hooks \
   --collect-submodules uvicorn --collect-data docx --collect-data pptx \
   launcher.py
 .venv-build/bin/python tools/check_binary.py dist/Siftgrove

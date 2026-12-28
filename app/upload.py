@@ -20,6 +20,10 @@ class Gcs:
     def __init__(self, sessions: PerThread | None = None):
         self.sessions = sessions or google_sessions()[0]
 
+    @classmethod
+    def connect(cls, cfg):
+        return cls(google_sessions(cfg.get("project", ""))[0])
+
     def _send(self, method: str, url: str, ok=(200, 201), **kw):
         import google.auth.exceptions
         import requests

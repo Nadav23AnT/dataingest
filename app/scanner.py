@@ -14,7 +14,7 @@ import threading
 import time
 from collections import Counter, deque
 
-from . import ai, collections as coll, export, extract, rules, userrules, versions
+from . import ai, collections as coll, export, extract, rules, targets, userrules, versions
 from .db import RunDB
 from .i18n import t
 from .parallel import ProcessWorkers, Throttle, pmap, pmap_chunks, retry
@@ -46,6 +46,12 @@ def long_path(p: str) -> str:
     if p.startswith("\\\\"):
         return "\\\\?\\UNC\\" + p[2:]
     return "\\\\?\\" + p
+
+
+def _contains(folder: str, path: str) -> bool:
+    """True when path is the folder itself or somewhere inside it."""
+    a, b = (os.path.normcase(os.path.realpath(p)) for p in (folder, path))
+    return b == a or b.startswith(a.rstrip(os.sep) + os.sep)
 
 
 def storable(text: str) -> str:
@@ -726,8 +732,11 @@ class Run:
             raise ValueError(t("The run is still active."))
         if self.states["review"] > 0:
             raise ValueError(t("There are still files in the review queue. Uploading starts only when every file has a decision."))
-        if not cfg.get("bucket"):
-            raise ValueError(t('No target bucket is set. Set it under "Connection and target".'))
+        place = targets.Place(cfg)
+        if place.kind == "local":
+            inside = [x["path"] for x in self.sources if _contains(x["path"], place.bucket) or _contains(place.bucket, x["path"])]
+            if inside:
+                raise ValueError(t("The target folder and the scanned folder {path} are inside each other. Choose a separate folder.", path=inside[0]))
         self.build_collections()            # no AI here: only fills what is still missing
         if self.new_nodes and not self.structure_ok:
             raise ValueError(t("New branches were added to the topic forest. Approve the structure before uploading."))
@@ -744,7 +753,8 @@ class Run:
         self._thread.start()
 
     def _upload_work(self, cfg, gcs):
-        bucket, prefix = export.split_bucket(cfg["bucket"])
+        place = targets.Place(cfg)
+        bucket, prefix = place.bucket, place.prefix
         workers = max(1, self.limits["upload_workers"])
         throttle = Throttle(workers)
         done, failed = [], []
@@ -756,7 +766,7 @@ class Run:
             name = export.object_name(prefix, src["id"], export.relative(path, src["path"]))
             try:
                 retry(lambda: gcs.upload_file(bucket, name, long_path(path), size or 0), throttle, self._stop)
-                return row, f"gs://{bucket}/{name}", None
+                return row, place.uri(name), None
             except Exception as ex:      # one bad file does not stop the rest; it stays listed with its error
                 return row, None, ex
 
@@ -784,7 +794,7 @@ class Run:
                     flush()
             flush()
             if not self._stop.is_set():
-                self._write_manifest(cfg, gcs, bucket, prefix, throttle)
+                self._write_manifest(place, gcs, throttle)
             self._save()
             self.phase = "stopped" if self._stop.is_set() else "done"
         except Exception as ex:
@@ -797,9 +807,10 @@ class Run:
         finally:
             self.finished = time.time()
 
-    def _write_manifest(self, cfg, gcs, bucket, prefix, throttle):
+    def _write_manifest(self, place, gcs, throttle):
         """documents-00001.jsonl, documents-00002.jsonl, ... built on disk, one file at a time."""
         now = time.time()
+        bucket, prefix = place.bucket, place.prefix
         folder = f"{prefix}manifest/run_id={self.run_id}/"
         names = {k for k, _, _ in export.COLLECTION_COLUMNS}
         cols = [{k: v for k, v in c.items() if k in names} for c in self.collections("uploaded=1")]
@@ -814,7 +825,7 @@ class Run:
             try:
                 with os.fdopen(fd, "w", encoding="utf-8") as out:
                     for r in itertools.chain(part, itertools.islice(rows, SHARD - 1)):
-                        doc = export.document_row(dict(zip(UP_KEYS, r)), self.sources[r[-1]], self.run_id, cfg["bucket"], now)
+                        doc = export.document_row(dict(zip(UP_KEYS, r)), self.sources[r[-1]], self.run_id, place, now)
                         out.write(export.jsonl([doc]))
                         total += 1
                         needs_ocr += doc["needs_ocr"]
@@ -824,8 +835,10 @@ class Run:
             finally:
                 os.unlink(tmp)
         retry(lambda: gcs.put_text(bucket, folder + "collections.jsonl", export.jsonl(cols)), throttle, self._stop)
-        self.delivery = {"bucket": f"gs://{bucket}/{prefix}", "manifest": f"gs://{bucket}/{folder}",
-                         "raw": f"gs://{bucket}/{prefix}raw/", "documents": total, "needs_ocr": needs_ocr, "collections": cols,
+        if hasattr(gcs, "finish"):
+            gcs.finish(bucket, folder)
+        self.delivery = {"target": place.kind, "bucket": place.uri(prefix), "manifest": place.uri(folder),
+                         "raw": place.uri(prefix + "raw/"), "documents": total, "needs_ocr": needs_ocr, "collections": cols,
                          "sources": [{"id": x["id"], "name": x["name"], "count": per_source[i]} for i, x in enumerate(self.sources)]}
 
     # ---- review queue -----------------------------------------------
