@@ -1,6 +1,12 @@
 # Contributing
 
-Issues and pull requests are welcome.
+Thank you for looking. Issues, ideas, translations and pull requests are all welcome.
+
+## Ways to help
+
+- **Run it on a real file share** and report what was sorted wrong, slow or confusing. Remove private names from what you paste.
+- **Pick an area** from the [table in the README](README.md#contributing): AWS, Azure, mail, more sources, OCR, Docker, an English interface.
+- **Open an issue before a large change,** so we can agree on the shape before you spend the time.
 
 ## Setup
 
@@ -15,9 +21,23 @@ cd dataingest
 ```
 .venv/bin/python -m pip install pytest      # Windows: .venv\Scripts\python
 .venv/bin/python -m pytest -q tests
+.venv/bin/python launcher.py --selftest
 ```
 
-- Keep the sources read-only. Nothing in this tool may delete, move or change a scanned file.
-- Every file must end in exactly one state (kept, excluded, waiting for the user, failed). Add a test when you add a path that decides a file.
-- Local rules come before AI. A decision that can be made without tokens should be.
-- SQL and manifest shapes are part of the public contract. Changing a column needs a note in the pull request.
+Every pull request is built and tested on Windows and Linux. The maintainer reviews and merges.
+
+## Rules the code keeps
+
+- **Sources are read-only.** Nothing here may delete, move or change a scanned file.
+- **No file falls through.** Every file ends in exactly one state: kept, excluded, waiting for the user, or failed. Add a test when you add a path that decides a file.
+- **Local rules come before AI.** A decision that can be made without tokens should be.
+- **Never load all files at once.** Stream with `RunDB.snapshot` and `RunDB.rows`, and run in parallel with `parallel.pmap`.
+- **SQL and manifest shapes are a public contract.** Changing a column needs a note in the pull request.
+
+## Where to plug in
+
+**An AI provider.** If it speaks the OpenAI chat API, add a line to `PROVIDERS` in `app/providers.py`. Otherwise add a class with three methods, `complete`, `ping` and `models`, and raise `AiError` with the right `kind` so retries work. Test it in `tests/test_providers.py` against the local server.
+
+**An upload target.** Write a class with `upload_file(bucket, name, path, size)` and `put_text(bucket, name, text)`, like `Gcs` in `app/upload.py`. Raise errors with `busy=True` when waiting would help. It is called from many threads. The SQL for the handoff screen is in `app/export.py`.
+
+**A source.** Today a source is a folder, walked by `Run._scan` in `app/scanner.py`. A mailbox or an API needs a small interface first. Please open an issue so we design it together.

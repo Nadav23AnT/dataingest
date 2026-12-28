@@ -124,7 +124,7 @@ def test_sources(tmp_path):
 
 def test_ai_layer(tmp_path):
     import json
-    from app import ai
+    from app import ai, providers
     root = tmp_path / "d"
     root.mkdir()
     texts = {"nohal.txt": "נוהל רכש מעודכן לשנת 2026 כולל סמכויות חתימה ולוחות זמנים",
@@ -158,8 +158,8 @@ def test_ai_layer(tmp_path):
 
     cfg = {"model_fast": "fast", "model_strong": "strong", "batch_size": 30}
     cache = ai.Cache(str(tmp_path / "cache.sqlite"))
-    assert len(run.ai_candidates()) == 4
-    run.start_ai(cfg, fake, cache)
+    assert run.ai_waiting()[0] == 4
+    run.start_ai(cfg, providers.gemini_function(fake, cfg), cache)
     run._thread.join(20)
     s = run.status()
     assert s["phase"] == "done", s
@@ -170,19 +170,19 @@ def test_ai_layer(tmp_path):
     assert s["ai"]["tokens_in"] == 200 and s["ai"]["second_opinions"] == 2 and s["decided_ai"] == 2
     assert s["scanned"] == s["pending"] + s["excluded"] + s["review"] + s["failed"]
     assert run.db.read("SELECT topic, doc_type FROM files WHERE name='nohal.txt'") == [("רכש", "נוהל")]
-    assert run.ai_candidates() == []
+    assert run.ai_waiting()[0] == 0
     # a second run over the same files answers from the cache, with no model calls
     run2 = Run(str(root), ["text"], "balanced", str(tmp_path / "r2.sqlite"))
     run2.start()
     run2._thread.join(20)
-    run2.start_ai(cfg, fake, cache)
+    run2.start_ai(cfg, providers.gemini_function(fake, cfg), ai.Cache(str(tmp_path / "cache.sqlite")))
     run2._thread.join(20)
     assert len(calls) == 2 and run2.status()["ai"]["cached"] == 4
 
 
 def test_ai_settles_drafts_and_survives_errors(tmp_path):
     import json
-    from app import ai
+    from app import ai, providers
     root = tmp_path / "d"
     root.mkdir()
     (root / "memo draft.txt").write_text("a memo that is clearly an early draft with open comments", encoding="utf-8")
@@ -190,13 +190,13 @@ def test_ai_settles_drafts_and_survives_errors(tmp_path):
     run = Run(str(root), ["text"], "balanced", str(tmp_path / "r.sqlite"))
     run.start()
     run._thread.join(20)
-    assert run.status()["review"] == 1 and len(run.ai_candidates()) == 2
+    assert run.status()["review"] == 1 and run.ai_waiting()[0] == 2
 
     def broken(model, body):
-        raise ai.AiError("404: model not found in me-west1")
+        raise providers.AiError("404: model not found in me-west1")
 
     cfg = {"model_fast": "fast", "model_strong": "strong", "batch_size": 30}
-    run.start_ai(cfg, broken)
+    run.start_ai(cfg, providers.gemini_function(broken, cfg))
     run._thread.join(20)
     s = run.status()
     assert s["phase"] == "done" and "404" in s["ai_error"] and s["error"] is None
@@ -208,7 +208,7 @@ def test_ai_settles_drafts_and_survives_errors(tmp_path):
                 "reason": "x", "doc_type": "מזכר", "topic": "תכנון"} for c in cards]
         return {"candidates": [{"content": {"parts": [{"text": json.dumps(out)}]}}], "usageMetadata": {}}
 
-    run.start_ai(cfg, fake)
+    run.start_ai(cfg, providers.gemini_function(fake, cfg))
     run._thread.join(20)
     s = run.status()
     assert s["ai_error"] is None and s["review"] == 0 and s["excluded"] == 1 and s["pending"] == 1
@@ -221,7 +221,7 @@ def _wait(run):
 
 def test_forest_upload_and_sql(tmp_path):
     import json
-    from app import ai, collections as coll, export
+    from app import collections as coll, export, providers
     root = tmp_path / "share"
     (root / "rechesh").mkdir(parents=True)
     (root / "hasaot").mkdir()
@@ -256,7 +256,7 @@ def test_forest_upload_and_sql(tmp_path):
 
     cfg = {"model_fast": "f", "model_strong": "s", "batch_size": 30, "bucket": "gs://my-bucket/ingest",
            "project": "p", "location": "me-west1", "bq_dataset": "ingest", "split_ratio": 0.02, "split_min": 4, "max_depth": 4}
-    run.start_ai(cfg, fake); _wait(run)
+    run.start_ai(cfg, providers.gemini_function(fake, cfg)); _wait(run)
     assert asked == ["רכש והתקשרויות"]                                 # only the big branch was asked about
     rows = {c["collection_id"]: c for c in run.collections()}
     assert rows["procurement"]["document_count"] == 0 and rows["procurement"]["document_count_total"] == 11
@@ -294,7 +294,7 @@ def test_forest_upload_and_sql(tmp_path):
     run.start_upload(cfg, gcs); _wait(run)
     assert run.status()["delivered"] and run.status()["upload"]["done"] == 12
     assert "my-bucket/ingest/raw/ab12cd34/rechesh/michraz 0.txt" in gcs.objects
-    docs = [json.loads(l) for l in gcs.objects[f"my-bucket/ingest/manifest/run_id={run.run_id}/documents.jsonl"].splitlines()]
+    docs = [json.loads(l) for l in gcs.objects[f"my-bucket/ingest/manifest/run_id={run.run_id}/documents-00001.jsonl"].splitlines()]
     assert set(docs[0]) == {c for c, _, _ in export.DOCUMENT_COLUMNS}
     assert {d["collection_id"] for d in docs} == {"procurement_tenders", "procurement_contracts", "procurement"}
     crows = {c["collection_id"]: c for c in map(json.loads, gcs.objects[f"my-bucket/ingest/manifest/run_id={run.run_id}/collections.jsonl"].splitlines())}
@@ -309,7 +309,7 @@ def test_forest_upload_and_sql(tmp_path):
     run2 = Run([str(root)], ["text"], "balanced", str(tmp_path / "r2.sqlite"), "", src, tax_path)
     run2.start(); _wait(run2)
     asked.clear()
-    run2.start_ai(cfg, fake); _wait(run2)
+    run2.start_ai(cfg, providers.gemini_function(fake, cfg)); _wait(run2)
     assert not run2.forest()["needs_approval"] and run2.forest()["new_count"] == 0
     assert {c["collection_id"] for c in run2.collections()} == {"procurement_tenders", "procurement_contracts", "procurement"}
 

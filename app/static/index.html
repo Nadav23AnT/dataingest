@@ -20,6 +20,7 @@
 </header>
 
 <main id="setup" class="view">
+  <div id="lastRun" class="lastrun" hidden><span id="lastRunText"></span><button id="resumeBtn">להמשיך אותה</button></div>
   <h1>ריצה חדשה</h1>
   <p class="sentence">
     לסרוק את <button class="tok path" id="tokSrc" aria-controls="panSrc"></button>,
@@ -111,8 +112,8 @@
       <div class="stage-info"><strong id="nScanned" class="num">0</strong><span>קבצים נסרקו</span></div>
       <div id="progress" class="stage-live path"></div>
       <div class="lbl top" data-x="0.90"><strong>מחכים לסיווג</strong><span class="n num" id="aWait">0</span></div>
-      <div class="lbl top" data-x="0.68"><strong>מודל זול</strong><span id="aFast" class="path"></span></div>
-      <div class="lbl top" data-x="0.46"><strong>מודל חזק</strong><span id="aStrong" class="path"></span></div>
+      <div class="lbl top" data-x="0.68"><strong>סיווג ראשון</strong><span id="aFast" class="path"></span></div>
+      <div class="lbl top" data-x="0.46"><strong>חוות דעת שנייה</strong><span id="aStrong" class="path"></span></div>
       <div class="lbl bottom" data-x="0.29"><span class="n num" id="aKeep">0</span>נשארים</div>
       <div class="lbl bottom" data-x="0.17"><span class="n num" id="aDrop">0</span>יורדים</div>
       <div class="lbl bottom" data-x="0.06"><span class="n num" id="aAsk">0</span>אליך לאישור</div>
@@ -260,27 +261,54 @@
     <p class="mute">הקבצים שעברו סינון עולים ל-bucket במבנה שמשקף את המקור, יחד עם קובצי ה-manifest. שם ה-dataset נכנס לשאילתות המוכנות.</p>
   </section>
   <section class="panel">
-    <h2>Google Cloud ו-AI</h2>
+    <h2>Google Cloud</h2>
     <div class="pair">
       <label class="field">Project ID<input id="setProject" type="text" dir="ltr" placeholder="my-project-id"></label>
       <label class="field">אזור<input id="setLocation" type="text" dir="ltr" placeholder="me-west1"></label>
     </div>
-    <div class="pair">
-      <label class="field">מודל לסיווג רגיל (הזול)<input id="setFast" type="text" dir="ltr"></label>
-      <label class="field">מודל לחוות דעת שנייה<input id="setStrong" type="text" dir="ltr"></label>
-    </div>
     <p class="mute">ההזדהות היא לפי מי שמחובר ב-Google Cloud במחשב הזה, בלי מפתח. אם אין התחברות: <span class="path">gcloud auth application-default login</span></p>
+  </section>
+  <section class="panel">
+    <div class="rowhead">
+      <h2>מודלים</h2>
+      <button id="loadModels">למשוך את המודלים הזמינים</button>
+    </div>
+    <p class="mute">המודל לסיווג ראשון רואה את כל הקבצים, אז כדאי לבחור זול. מודל לחוות דעת שנייה מקבל רק את מה שהראשון לא הכריע, ובונה את יער הנושאים.</p>
+    <p id="modelsMsg" class="mute" role="status"></p>
+    <table id="modelTable" class="models" hidden>
+      <thead><tr><th>מודל</th><th class="pick">סיווג ראשון</th><th class="pick">חוות דעת שנייה</th><th>מצב</th></tr></thead>
+    </table>
+    <button id="showOff" class="plain link" hidden></button>
+    <details id="moreProviders">
+      <summary>ספקים נוספים: Claude, OpenAI, DeepSeek, Mistral ושרת מקומי</summary>
+      <p class="mute">אופציונלי. כשבוחרים ספק שמחוץ ל-Google Cloud, שמות הקבצים ותחילת הטקסט שלהם נשלחים אליו. לוודא שמותר להוציא את המידע.</p>
+      <div class="pair">
+        <label class="field">ספק<select id="keyProvider"></select></label>
+        <label class="field" id="keyField">מפתח API<input id="keyValue" type="password" dir="ltr" autocomplete="off"></label>
+        <label class="field" id="baseField" hidden>כתובת (OpenAI-compatible)<input id="setBase" type="text" dir="ltr" placeholder="http://localhost:11434/v1"></label>
+        <label class="field" id="claudeField" hidden>אזור ל-Claude<select id="setClaudeLoc" dir="ltr"><option>global</option><option>eu</option><option>us</option></select></label>
+      </div>
+      <div class="actions"><button id="addProvider">להוסיף</button><button id="dropProvider" class="plain" hidden>להסיר</button><span id="keyMsg" class="mute" role="status"></span></div>
+    </details>
+  </section>
+  <section class="panel">
+    <h2>עבודה במקביל</h2>
+    <div class="pair four">
+      <label class="field">קריאת תיקיות וקבצים<input id="setScanW" type="number" dir="ltr" min="1" max="64"></label>
+      <label class="field">חילוץ טקסט, לפי ליבות (0 = אוטומטי)<input id="setExtractW" type="number" dir="ltr" min="0" max="64"></label>
+      <label class="field">קריאות AI<input id="setAiW" type="number" dir="ltr" min="1" max="128"></label>
+      <label class="field">העלאות<input id="setUploadW" type="number" dir="ltr" min="1" max="128"></label>
+    </div>
+    <p class="mute">ברירות המחדל מתאימות לרוב המקרים. כשהספק או Cloud Storage עמוסים, הכלי מאט לבד וחוזר לקצב כשמתפנה.</p>
+  </section>
+  <section class="panel">
     <div class="actions">
       <button id="saveSettings" class="go">לשמור</button>
-      <button id="checkAi">לבדוק חיבור ומודלים</button>
+      <button id="checkAi">לשמור ולבדוק את שני המודלים</button>
       <span id="setMsg" class="mute" role="status"></span>
     </div>
     <p id="setError" class="error" role="alert"></p>
-    <div id="checkOut" hidden>
-      <p id="checkWho"></p>
-      <table><thead><tr><th>מודל</th><th>באזור הזה</th><th>פירוט</th></tr></thead><tbody id="checkRows"></tbody></table>
-      <p class="mute">מודל שעונה כאן אפשר להעתיק לשדות למעלה ולשמור.</p>
-    </div>
+    <ul id="checkOut" class="checkout" hidden></ul>
   </section>
 </main>
 

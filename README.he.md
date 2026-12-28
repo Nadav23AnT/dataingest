@@ -30,4 +30,8 @@ Linux:
 
 ## מצב
 
-המסלול המלא נבדק בבדיקות אוטומטיות ומול מודל ואחסון מדומים. מול Vertex AI, Cloud Storage ו-BigQuery אמיתיים הוא עוד לא רץ.
+המסלול המלא נבדק בבדיקות אוטומטיות ומול מודל ואחסון מדומים. מול ספקי AI, Cloud Storage ו-BigQuery אמיתיים הוא עוד לא רץ.
+
+## רוצים לעזור?
+
+דיווחים, תרגומים וקוד יתקבלו בשמחה. הרעיונות הפתוחים (AWS, Azure, מיילים, OCR, Docker ועוד) נמצאים ב-[README](README.md#contributing), וההוראות ב-[CONTRIBUTING.md](CONTRIBUTING.md).

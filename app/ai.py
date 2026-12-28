@@ -1,4 +1,4 @@
-"""Layer 3: AI classification through Vertex AI (REST + Application Default Credentials).
+"""Layer 3: AI classification. The provider behind each stage lives in providers.py.
 
 Only files that the local layers could not decide get here, as short cards in batches.
 A cheap model answers first; only its unsure answers go to the stronger model.
@@ -8,6 +8,8 @@ import json
 import os
 import sqlite3
 import threading
+
+from .providers import AiError
 
 PROMPT_VERSION = "1"
 FAST_CHARS, STRONG_CHARS, STRONG_BATCH = 600, 2500, 10
@@ -38,10 +40,6 @@ SCHEMA = {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
 }, "required": ["id", "decision", "confidence", "reason", "doc_type", "topic", "subtopic"]}}
 
 
-class AiError(Exception):
-    pass
-
-
 def card(f: dict, chars: int) -> dict:
     parts = os.path.dirname(f["path"]).replace("\\", "/").split("/")
     return {"id": f["id"], "name": f["name"], "folder": "/".join(parts[-4:]), "type": f["ext"],
@@ -49,91 +47,23 @@ def card(f: dict, chars: int) -> dict:
             "text": (f["snippet"] or "")[:chars]}
 
 
-def estimate_tokens(files) -> int:
+def estimate_tokens(count: int, chars: int) -> int:
     """Rough: Hebrew runs about 3 characters per token, plus card overhead and the reply."""
-    return sum(len((f["snippet"] or "")[:FAST_CHARS]) // 3 + 110 for f in files) + 400 * (len(files) // 30 + 1)
-
-
-def request_body(cards) -> dict:
-    return {"systemInstruction": {"parts": [{"text": SYSTEM}]},
-            "contents": [{"role": "user", "parts": [{"text": json.dumps(cards, ensure_ascii=False)}]}],
-            "generationConfig": {"temperature": 0, "responseMimeType": "application/json", "responseSchema": SCHEMA}}
-
-
-def parse(resp: dict):
-    try:
-        parts = resp["candidates"][0]["content"]["parts"]
-        text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
-        items = json.loads(text)
-    except (KeyError, IndexError, ValueError, TypeError) as ex:
-        raise AiError(f"תשובה לא תקינה מהמודל: {ex}")
-    usage = resp.get("usageMetadata", {})
-    return items, usage.get("promptTokenCount", 0), usage.get("candidatesTokenCount", 0)
-
-
-class Vertex:
-    """Thin REST client. Works with a signed-in user, an impersonated or attached service account, or a key file."""
-
-    def __init__(self, cfg: dict):
-        import google.auth
-        from google.auth.transport.requests import AuthorizedSession
-        try:
-            import truststore
-            truststore.inject_into_ssl()   # use the Windows certificate store (SSL inspection proxies)
-        except Exception:
-            pass
-        self.cfg = cfg
-        self.creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
-        self.session = AuthorizedSession(self.creds)   # also used for Cloud Storage uploads
-
-    def identity(self) -> str:
-        email = getattr(self.creds, "service_account_email", None)
-        if email and email != "default":
-            return f"service account: {email}"
-        return f"משתמש מחובר ({type(self.creds).__module__.split('.')[-1]})"
-
-    def generate(self, model: str, body: dict) -> dict:
-        loc = self.cfg["location"]
-        host = "aiplatform.googleapis.com" if loc == "global" else f"{loc}-aiplatform.googleapis.com"
-        url = (f"https://{host}/v1/projects/{self.cfg['project']}/locations/{loc}"
-               f"/publishers/google/models/{model}:generateContent")
-        r = self.session.post(url, json=body, timeout=120)
-        if r.status_code != 200:
-            try:
-                msg = r.json()["error"]["message"]
-            except Exception:
-                msg = r.text[:300]
-            raise AiError(f"{r.status_code}: {msg}")
-        return r.json()
-
-
-def check(cfg: dict, models: list) -> dict:
-    """Connection test: who am I, and which of these models answer in this project and region."""
-    try:
-        client = Vertex(cfg)
-    except Exception as ex:
-        return {"ok": False, "identity": None, "models": [],
-                "error": f"לא נמצאה התחברות ל-Google Cloud. להריץ: gcloud auth application-default login ({ex})"}
-    ping = {"contents": [{"role": "user", "parts": [{"text": "ping"}]}], "generationConfig": {"maxOutputTokens": 8}}
-    out = []
-    for m in models:
-        try:
-            client.generate(m, ping)
-            out.append({"model": m, "ok": True, "error": ""})
-        except Exception as ex:
-            out.append({"model": m, "ok": False, "error": str(ex)[:240]})
-    return {"ok": any(m["ok"] for m in out), "identity": client.identity(), "models": out, "error": ""}
+    return chars // 3 + 110 * count + 400 * (count // 30 + 1) if count else 0
 
 
 class Cache:
     def __init__(self, path: str):
         self.lock = threading.Lock()
         self.conn = sqlite3.connect(path, check_same_thread=False)
+        self.conn.execute("PRAGMA journal_mode=WAL")
+        self.conn.execute("PRAGMA synchronous=NORMAL")
         self.conn.execute("CREATE TABLE IF NOT EXISTS answers (key TEXT PRIMARY KEY, value TEXT)")
 
     @staticmethod
     def key(f: dict, cfg: dict, level: str) -> str:
-        raw = "|".join(str(x) for x in (PROMPT_VERSION, cfg["model_fast"], cfg["model_strong"], level,
+        raw = "|".join(str(x) for x in (PROMPT_VERSION, cfg.get("provider_fast"), cfg["model_fast"],
+                                         cfg.get("provider_strong"), cfg["model_strong"], level,
                                          f["name"], f["size"], f["mtime"], f["snippet"] or ""))
         return hashlib.sha1(raw.encode("utf-8")).hexdigest()
 
@@ -142,31 +72,25 @@ class Cache:
             row = self.conn.execute("SELECT value FROM answers WHERE key=?", (key,)).fetchone()
         return json.loads(row[0]) if row else None
 
-    def put(self, key, value):
+    def put(self, pairs):
         with self.lock:
-            self.conn.execute("INSERT OR REPLACE INTO answers VALUES(?,?)", (key, json.dumps(value, ensure_ascii=False)))
+            self.conn.executemany("INSERT OR REPLACE INTO answers VALUES(?,?)",
+                                  [(k, json.dumps(v, ensure_ascii=False)) for k, v in pairs])
             self.conn.commit()
 
-
-def _ask(generate, model, files, chars):
-    body = request_body([card(f, chars) for f in files])
-    try:
-        resp = generate(model, body)
-    except AiError:
-        resp = generate(model, body)   # one retry, then the error stops the phase
-    items, tin, tout = parse(resp)
-    by_id = {}
-    for it in items:
-        if isinstance(it, dict) and isinstance(it.get("id"), int):
-            by_id[it["id"]] = it
-    return by_id, tin, tout
+    def close(self):
+        with self.lock:
+            self.conn.close()
 
 
-def _final(ans, level):
+def final(ans, level):
     """keep / drop / ask, by the level's thresholds."""
     if not ans:
         return "ask"
-    conf = float(ans.get("confidence") or 0)
+    try:
+        conf = float(ans.get("confidence") or 0)
+    except (TypeError, ValueError):
+        return "ask"
     if ans.get("decision") == "keep" and conf >= KEEP_MIN[level]:
         return "keep"
     if ans.get("decision") == "drop" and conf >= DROP_MIN[level]:
@@ -174,54 +98,28 @@ def _final(ans, level):
     return "ask"
 
 
-def classify(files, generate, cfg, level, stats, stop, cache=None):
-    """Yield (file, final, answer) for every file. `stats` is updated in place for the UI."""
-    todo = []
-    for f in files:
-        hit = cache.get(Cache.key(f, cfg, level)) if cache else None
-        if hit:
-            stats["cached"] += 1
-            stats["done"] += 1
-            yield f, hit["final"], hit["answer"]
-        else:
-            todo.append(f)
-    size = max(5, int(cfg.get("batch_size", 30)))
-    unsure = []
-    for i in range(0, len(todo), size):
-        if stop.is_set():
-            return
-        batch = todo[i:i + size]
-        answers, tin, tout = _ask(generate, cfg["model_fast"], batch, FAST_CHARS)
-        stats["calls"] += 1
-        stats["tokens_in"] += tin
-        stats["tokens_out"] += tout
-        for f in batch:
-            ans = answers.get(f["id"])
-            final = _final(ans, level)
-            if final == "ask":
-                unsure.append((f, ans))
-                continue
-            if cache:
-                cache.put(Cache.key(f, cfg, level), {"final": final, "answer": ans})
-            stats["done"] += 1
-            yield f, final, ans
-    for i in range(0, len(unsure), STRONG_BATCH):
-        if stop.is_set():
-            return
-        batch = unsure[i:i + STRONG_BATCH]
-        answers, tin, tout = _ask(generate, cfg["model_strong"], [f for f, _ in batch], STRONG_CHARS)
-        stats["calls"] += 1
-        stats["second_opinions"] += len(batch)
-        stats["tokens_in"] += tin
-        stats["tokens_out"] += tout
-        for f, first in batch:
-            ans = answers.get(f["id"]) or first or {"decision": "unsure", "confidence": 0,
-                                                     "reason": "המודל לא החזיר תשובה לקובץ הזה", "doc_type": "", "topic": ""}
-            final = _final(ans, level)
-            if cache:
-                cache.put(Cache.key(f, cfg, level), {"final": final, "answer": ans})
-            stats["done"] += 1
-            yield f, final, ans
+def judge(engine, which, files):
+    """Ask one stage about one batch. Returns ({id: answer}, calls, tokens in, tokens out).
+
+    A batch the model cannot answer is split in half until the one problem file is alone, and that file
+    goes to the user. Errors that would hit every batch are raised and stop the AI step."""
+    chars = FAST_CHARS if which == "fast" else STRONG_CHARS
+    payload = json.dumps([card(f, chars) for f in files], ensure_ascii=False)
+    try:
+        items, tin, tout = engine.complete(which, SYSTEM, payload, SCHEMA)
+        if not isinstance(items, list):
+            raise AiError("תשובה לא תקינה מהמודל", "answer")
+    except AiError as ex:
+        if ex.kind == "answer" or (ex.kind == "request" and engine.worked):
+            if len(files) == 1:
+                return {files[0]["id"]: {"decision": "unsure", "confidence": 0, "reason": f"המודל לא ענה: {ex}"[:200]}}, 1, 0, 0
+            half = len(files) // 2
+            a, b = judge(engine, which, files[:half]), judge(engine, which, files[half:])
+            return {**a[0], **b[0]}, a[1] + b[1] + 1, a[2] + b[2], a[3] + b[3]
+        raise
+    wanted = {f["id"] for f in files}
+    answers = {it["id"]: it for it in items if isinstance(it, dict) and it.get("id") in wanted}
+    return answers, 1, tin, tout
 
 
 COLLECTIONS_SYSTEM = """You place document topics into a stable forest of subject areas. AI agents later query a whole area or any branch of it.
@@ -259,28 +157,25 @@ SPLIT_SCHEMA = {"type": "OBJECT", "properties": {
 }, "required": ["children", "mapping"]}
 
 
-def _structured(generate, model, system, schema, payload, stats):
-    body = {"systemInstruction": {"parts": [{"text": system}]},
-            "contents": [{"role": "user", "parts": [{"text": json.dumps(payload, ensure_ascii=False)}]}],
-            "generationConfig": {"temperature": 0, "responseMimeType": "application/json", "responseSchema": schema}}
-    answer, tin, tout = parse(generate(model, body))
+def _structured(engine, system, schema, payload, stats):
+    answer, tin, tout = engine.complete("strong", system, json.dumps(payload, ensure_ascii=False), schema)
     stats["calls"] += 1
     stats["tokens_in"] += tin
     stats["tokens_out"] += tout
     return answer if isinstance(answer, dict) else {}
 
 
-def collection_proposer(generate, model, stats):
+def collection_proposer(engine, stats):
     """For collections.assign_roots: one call per 300 unseen topics."""
     def propose(existing, topics):
         nodes = [{"id": n["id"], "parent_id": n["parent_id"], "name": n["name"]} for n in existing if n["id"] != "unclassified"]
-        return _structured(generate, model, COLLECTIONS_SYSTEM, COLLECTIONS_SCHEMA, {"existing": nodes, "topics": topics}, stats)
+        return _structured(engine, COLLECTIONS_SYSTEM, COLLECTIONS_SCHEMA, {"existing": nodes, "topics": topics}, stats)
     return propose
 
 
-def split_proposer(generate, model, stats):
+def split_proposer(engine, stats):
     """For collections.split_pass: asked only about a branch that crossed the size threshold."""
     def propose(node, made, labels):
         payload = {"node": {"name": node["name"], "description": node.get("description", "")}, "children": made, "labels": labels}
-        return _structured(generate, model, SPLIT_SYSTEM, SPLIT_SCHEMA, payload, stats)
+        return _structured(engine, SPLIT_SYSTEM, SPLIT_SCHEMA, payload, stats)
     return propose

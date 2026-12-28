@@ -1,4 +1,5 @@
 """Entry point: local server + desktop window.  python -m app.main [--browser]"""
+import multiprocessing
 import secrets
 import socket
 import sys
@@ -18,6 +19,10 @@ def free_port() -> int:
 
 
 def main():
+    multiprocessing.freeze_support()     # in the single-file build, document readers start as copies of this program
+    if "--selftest" in sys.argv:
+        from .selftest import run
+        sys.exit(run())
     port, token = free_port(), secrets.token_urlsafe(24)
     app = create_app(token)
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning", log_config=None))

@@ -21,10 +21,17 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Nadav23AnT/dataingest/releases/latest">Download</a> ·
+  <a href="https://github.com/Nadav23AnT/dataingest/releases/latest/download/DataIngest-windows-x64.exe"><img src="https://img.shields.io/badge/Download_for-Windows-1F3FE0?style=for-the-badge" alt="Download for Windows" height="40"></a>
+  &nbsp;
+  <a href="https://github.com/Nadav23AnT/dataingest/releases/latest/download/DataIngest-linux-x64"><img src="https://img.shields.io/badge/Download_for-Linux-0E1826?style=for-the-badge" alt="Download for Linux" height="40"></a>
+</p>
+
+<p align="center">
   <a href="#quick-start">Quick start</a> ·
-  <a href="#google-cloud-setup">Google Cloud setup</a> ·
-  <a href="#bigquery">BigQuery</a>
+  <a href="#models-and-providers">Models</a> ·
+  <a href="#built-for-millions-of-files">Scale</a> ·
+  <a href="#bigquery">BigQuery</a> ·
+  <a href="#contributing">Contribute</a>
 </p>
 
 <p align="center">
@@ -35,7 +42,7 @@
   <a href="docs/demo.mp4">Watch the full demo video (MP4)</a>
 </p>
 
-> **Status: early release (0.1.0).** The whole flow is covered by automated tests and has been run end to end against a simulated model and simulated storage. It has **not** yet been validated against live Vertex AI, Cloud Storage and BigQuery. Treat the first real run as a pilot: start with a small folder. The interface is in Hebrew (right to left).
+> **Status: early release (0.2.0).** The whole flow is covered by automated tests and has been run end to end against a simulated model and simulated storage. It has **not** yet been validated against live AI providers, Cloud Storage and BigQuery. Treat the first real run as a pilot: start with a small folder. The interface is in Hebrew (right to left).
 
 <h2 align="center">Contents</h2>
 
@@ -45,11 +52,14 @@
 - [Install](#install)
 - [Quick start](#quick-start)
 - [Google Cloud setup](#google-cloud-setup)
+- [Models and providers](#models-and-providers)
+- [Built for millions of files](#built-for-millions-of-files)
 - [What ends up in the bucket](#what-ends-up-in-the-bucket)
 - [BigQuery](#bigquery)
 - [Settings](#settings)
 - [Privacy and safety](#privacy-and-safety)
-- [Limitations and roadmap](#limitations-and-roadmap)
+- [Limitations](#limitations)
+- [Contributing](#contributing)
 - [Development](#development)
 - [License](#license)
 
@@ -79,7 +89,7 @@ flowchart LR
 |---|---|---|
 | **Scan** | Metadata only. Files are not opened. System folders and links are skipped and recorded. | none |
 | **Local rules** | Temp and system files, unselected types, empty files, exact duplicates (SHA-256). | none |
-| **Content and versions** | Local text extraction (PDF, Word, Excel, PowerPoint, text, `.eml`). Old versions and drafts by name. Password-protected, scanned and corrupt files are flagged. | local CPU |
+| **Content and versions** | Text extraction on this machine (PDF, Word, Excel, PowerPoint, text, `.eml`). Old versions and drafts by name. Password-protected, scanned and corrupt files are flagged. | local CPU |
 | **AI classification** | A short card per file (name, folder, date, first 600 characters), 30 files per call. The cheap model answers first; only its unsure answers go to the stronger model with more text. Answers are cached. | tokens |
 | **Review queue** | Whatever is still undecided comes to you, grouped by reason. Decide per file, per group or per folder, and folder decisions are remembered. | your time |
 | **Topic forest** | Kept files are placed in a forest of subject areas. A branch splits into sub-topics only when it is large enough, so depth follows the data. Node ids are stable across runs. | a few calls |
@@ -101,16 +111,20 @@ flowchart LR
 |---|
 | ![Handoff](docs/images/handoff.png) |
 
+| Choosing a model for each stage | The review queue |
+|---|---|
+| ![Models](docs/images/models.png) | ![Review queue](docs/images/review.png) |
+
 <h2 align="center">Install</h2>
 
 ### Download
 
-Prebuilt single-file binaries are attached to each release:
+Each link starts the download of the latest single-file build:
 
 - **Windows:** [DataIngest-windows-x64.exe](https://github.com/Nadav23AnT/dataingest/releases/latest/download/DataIngest-windows-x64.exe)
 - **Linux:** [DataIngest-linux-x64](https://github.com/Nadav23AnT/dataingest/releases/latest/download/DataIngest-linux-x64)
 
-[All releases](https://github.com/Nadav23AnT/dataingest/releases)
+Every build is started on its own system in CI and has to pass a self-test (`--selftest`) before it is published. [All releases](https://github.com/Nadav23AnT/dataingest/releases)
 
 On Windows, double-click the file. The binary is not code-signed, so SmartScreen will warn on first launch.
 
@@ -187,11 +201,52 @@ The identity needs:
 | Cloud Storage | `roles/storage.objectAdmin` on the target bucket | upload and manifest |
 | BigQuery | whatever your team uses to run SQL | you run the queries yourself |
 
-Then open **Connection and target** in the app, fill in the project, region, bucket and model names, and press **Check connection and models**. The check shows who you are signed in as and which models answer in your project and region.
-
-Model availability differs by region, and model names change over time. The defaults are a starting point: use the check to see what your region serves, and put those names in.
+Then open **Connection and target** (חיבור ויעד) in the app and fill in the project, region and bucket.
 
 Behind an SSL-inspecting proxy, DataIngest uses the operating system's certificate store.
+
+<h2 align="center">Models and providers</h2>
+
+Gemini on Vertex AI is the default. Press **Fetch available models** (למשוך את המודלים הזמינים) and DataIngest reads the Vertex AI model catalog, then sends one tiny call to each text model to see which ones really answer in your project and region. You pick one model per stage from that list:
+
+- **First pass** sees every undecided file. Choose a cheap one.
+- **Second opinion** sees only what the first could not decide, and builds the topic forest.
+
+Other providers can be added on the same screen, and the two stages can use different ones:
+
+| Provider | Sign-in | Data stays in your Google Cloud project |
+|---|---|---|
+| Gemini on Vertex AI | Google Cloud identity | yes |
+| Claude on Vertex AI | Google Cloud identity | yes, on a global or multi-region endpoint |
+| Claude (Anthropic API) | `ANTHROPIC_API_KEY` | no |
+| OpenAI | `OPENAI_API_KEY` | no |
+| DeepSeek | `DEEPSEEK_API_KEY` | no |
+| Mistral | `MISTRAL_API_KEY` | no |
+| Any OpenAI-compatible server (Ollama, vLLM, LiteLLM) | optional key | depends on where the server runs |
+
+Keys come from the environment variable, or are saved for your user in `api-keys.json` next to the settings. That file is not encrypted, so prefer the environment variable on a shared machine.
+
+The providers other than Gemini are new and have been tested only against simulated servers. The letter marks beside the models are ours; to show a provider's own icon, put an SVG or PNG named after its family (for example `gemini.svg`) in `app/static/providers/`.
+
+<h2 align="center">Built for millions of files</h2>
+
+- **Constant memory.** Every step streams from a local SQLite database in pages. Memory follows the number of workers, not the number of files.
+- **Parallel where it helps.** Threads for folders, hashing, AI calls and uploads. Separate processes for reading documents, so all CPU cores are used.
+- **A bad file cannot take the run down.** Documents are parsed in a child process with a one-minute limit. If a file crashes or hangs its reader, only that reader is replaced and the file goes to your review queue.
+- **Adapts to rate limits.** When a provider or Cloud Storage says it is busy, the number of calls in flight is halved and climbs back as calls succeed.
+- **Less reading.** Duplicates are found by size, then by the first and last 64 KB, and only real candidates are read in full.
+- **Stop and continue.** Progress is saved as it happens. Close the app after sorting, open it later, and the AI and upload steps continue with the files still waiting.
+- **Sharded manifest.** One file per 100,000 documents, loaded with a single wildcard.
+
+Measured with one million small text files on a local disk, on a machine with two CPU cores:
+
+| Step | Time | Peak memory |
+|---|---|---|
+| Scan, duplicates, versions and text | 3 min 48 s | 51 MB |
+| AI step, DataIngest's own work (simulated model) | 2 min 6 s | 99 MB |
+| Upload and manifest, DataIngest's own work (simulated storage) | 1 min 40 s | 99 MB |
+
+The run database took about 1 GB. Real runs take longer: PDF and Office files are heavier to read, network shares are slower than a local disk, and the AI and upload steps move at the pace of your quota and your line.
 
 <h2 align="center">What ends up in the bucket</h2>
 
@@ -201,8 +256,8 @@ gs://your-bucket/prefix/
     <source_id>/<path as it was at the source>
   manifest/
     run_id=<timestamp>/
-      documents.jsonl      one row per uploaded file
-      collections.jsonl    one row per topic node
+      documents-00001.jsonl    one row per uploaded file, 100,000 per shard
+      collections.jsonl        one row per topic node
 ```
 
 Files are laid out by source, not by topic. Topics live in the tables, so reorganizing the forest never moves a file, and a re-run writes to the same object names instead of duplicating.
@@ -273,8 +328,12 @@ Settings are saved per user (`%LOCALAPPDATA%\drive-ingest-tool` on Windows, `~/.
 | `project`, `location` | empty | Google Cloud project and region |
 | `bucket` | empty | Target, as `gs://bucket/prefix` |
 | `bq_dataset` | `ingest` | Dataset name used in the generated SQL |
-| `model_fast` | a Flash-Lite model | First pass over every undecided file |
-| `model_strong` | a Flash model | Second opinion, and the topic forest |
+| `provider_fast`, `model_fast` | Gemini on Vertex AI, a Flash-Lite model | First pass over every undecided file |
+| `provider_strong`, `model_strong` | Gemini on Vertex AI, a Flash model | Second opinion, and the topic forest |
+| `scan_workers` | `8` | Folders and hashes read at once. Lower it for a single spinning disk |
+| `extract_workers` | `0` | Processes that read documents. `0` means one per CPU core, up to 8 |
+| `ai_workers` | `8` | AI calls in flight |
+| `upload_workers` | `16` | Files uploading at once |
 | `split_ratio` | `0.02` | A branch splits when it holds more than this share of the run... |
 | `split_min` | `200` | ...and at least this many documents |
 | `max_depth` | `4` | Deepest level of the forest |
@@ -283,30 +342,38 @@ Settings are saved per user (`%LOCALAPPDATA%\drive-ingest-tool` on Windows, `~/.
 
 - **Read-only on the sources.** DataIngest never deletes, moves or modifies a scanned file. "Excluded" means "not uploaded", with the reason recorded.
 - **What the AI sees:** the file name, its last few folder names, type, size, month of modification, and the first 600 characters of text (2,500 for a second opinion). Not the file.
-- **Where it goes:** to Vertex AI in your own project and region. No other service is contacted.
+- **Where it goes:** to the provider you chose. With Gemini on Vertex AI that is your own project. If you add an outside provider, the file names and opening text are sent to it, and the screen says so next to its name.
 - **Local only:** the app's API listens on `127.0.0.1` and requires a token that changes on every launch.
-- **Credentials:** none are stored by the app. It uses the Google Cloud identity already on the machine.
+- **Credentials:** Google Cloud uses the identity already on the machine. API keys are stored only if you type one in, and are never shown again.
 - **Cloud-only files** (OneDrive placeholders) are never downloaded during sorting. They go to the review queue.
 
 You are responsible for having the right to process the files you point it at.
 
-<h2 align="center">Limitations and roadmap</h2>
+<h2 align="center">Limitations</h2>
 
-Known limits today:
-
-- Not yet validated against live Vertex AI, Cloud Storage and BigQuery.
-- Upload is sequential. Very large runs will be slow.
+- Not yet validated against live AI providers, Cloud Storage and BigQuery.
 - No OCR. Scanned files are flagged (`needs_ocr`) for processing in the cloud.
 - Legacy Office formats (`.doc`, `.xls`, `.ppt`) and `.msg` pass through without a content check.
+- A run can be continued once its sorting has finished. A sort that was cut off starts again.
 - The interface is Hebrew only.
 - Binaries are not code-signed.
 
-Planned:
+<h2 align="center">Contributing</h2>
 
-- Parallel and resumable upload
-- Exchange mailboxes and existing buckets as sources
-- Folder-level AI decisions for very large runs
-- English interface
+**Help is welcome, and not only code:** bug reports from real file shares, translations and documentation count just as much. Start with [CONTRIBUTING.md](CONTRIBUTING.md), or open an [issue](https://github.com/Nadav23AnT/dataingest/issues) and say what you would like to take.
+
+Good places to start:
+
+| Area | What is missing | Services and building blocks |
+|---|---|---|
+| **AWS** | Upload target, model provider, SQL handoff | Amazon S3, Amazon Bedrock, Glue Data Catalog with Athena, Textract for OCR, IAM roles |
+| **Azure** | The same three | Blob Storage, Azure OpenAI, Microsoft Fabric or Synapse, Document Intelligence, Entra ID |
+| **Mail sources** | Messages and attachments as documents | Exchange on-premises (EWS), Microsoft 365 (Graph), Gmail API, `.pst` and `.msg` files |
+| **More sources** | Anything that is not a folder | SharePoint and OneDrive, Google Drive, existing buckets, Confluence, databases |
+| **OCR** | Text for scanned files after upload | Document AI, or Tesseract locally |
+| **Where it runs** | Headless use and more systems | Docker image, command-line mode, Kubernetes job, signed macOS app |
+| **Languages** | English interface and left-to-right layout | `app/static/` |
+| **Very large runs** | Decide whole folders from a sample, provider batch APIs | `app/ai.py`, `app/scanner.py` |
 
 <h2 align="center">Development</h2>
 
@@ -320,7 +387,9 @@ Planned:
 |---|---|
 | `app/scanner.py` | The run: scan, rules, AI, forest, upload |
 | `app/rules.py`, `app/extract.py`, `app/versions.py` | The local layers |
-| `app/ai.py` | Vertex AI over REST, prompts, cache |
+| `app/ai.py` | Prompts, batches, answer cache |
+| `app/providers.py` | The AI providers and the model catalog |
+| `app/parallel.py` | Bounded parallelism, rate-limit handling, worker processes |
 | `app/collections.py` | The topic forest and its saved taxonomy |
 | `app/export.py` | Manifest rows and BigQuery SQL |
 | `app/upload.py` | Cloud Storage upload |

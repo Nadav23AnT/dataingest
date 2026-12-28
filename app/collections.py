@@ -122,6 +122,9 @@ def assign_roots(tax, topic_counts: dict, propose=None) -> None:
             tax["topics"][norm(topic)] = GENERAL["id"]
 
 
+MAX_LABELS = 1500       # the long tail of rare labels stays on the branch itself
+
+
 def split_pass(tax, pair_counts: dict, propose_split, ratio=0.02, min_docs=200, max_depth=4) -> None:
     """Split leaves that hold more than max(min_docs, ratio of the run), when their sub-topic labels form clear groups."""
     if not propose_split:
@@ -138,15 +141,16 @@ def split_pass(tax, pair_counts: dict, propose_split, ratio=0.02, min_docs=200, 
         progressed = False
         for node in todo:
             node["asked_at"] = direct[node["id"]]       # do not ask again until the branch doubles
-            labels, shown = Counter(), {}
+            labels, shown, here = Counter(), {}, []
             for (topic, sub), n in pair_counts.items():
                 if norm(sub) and node_of(tax, topic, sub) == node["id"]:
                     labels[norm(sub)] += n
                     shown.setdefault(norm(sub), sub.strip())
+                    here.append((topic, sub))
             if len(labels) < 2:
                 continue
             made, mapping = {}, {}
-            items = [(shown[k], n) for k, n in labels.most_common()]
+            items = [(shown[k], n) for k, n in labels.most_common(MAX_LABELS)]
             for i in range(0, len(items), 300):
                 try:
                     answer = propose_split(node, list(made.values()), items[i:i + 300])
@@ -164,8 +168,8 @@ def split_pass(tax, pair_counts: dict, propose_split, ratio=0.02, min_docs=200, 
             for cid in used:
                 full = f"{node['id']}_{cid}"[:40]
                 if _add(tax, full, node["id"], made[cid]["name"], made[cid]["description"]):
-                    for (topic, sub), _n in pair_counts.items():
-                        if mapping.get(norm(sub)) == cid and node_of(tax, topic, sub) == node["id"]:
+                    for topic, sub in here:
+                        if mapping.get(norm(sub)) == cid:
                             tax["subs"][pair_key(topic, sub)] = full
                     progressed = True
         if not progressed:

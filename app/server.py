@@ -1,5 +1,6 @@
 """Local API. Bound to 127.0.0.1 and guarded by a per-launch token."""
 import csv
+import json
 import os
 import shutil
 import string
@@ -14,7 +15,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import ai, config, export, rules, sources, upload
+from . import ai, config, export, providers, rules, sources, upload
 from .scanner import Run
 
 LINKS = {"linkedin": "https://www.linkedin.com/in/nadavchen97",
@@ -39,6 +40,20 @@ class Settings(BaseModel):
     bq_dataset: str = ""
     split_ratio: float | None = None
     split_min: int | None = None
+    provider_fast: str = ""
+    provider_strong: str = ""
+    base_url: str | None = None
+    claude_location: str = ""
+    claude_on_vertex: int | None = None
+    scan_workers: int | None = None
+    extract_workers: int | None = None
+    ai_workers: int | None = None
+    upload_workers: int | None = None
+
+
+class ApiKey(BaseModel):
+    provider: str
+    key: str = ""                # empty removes the saved key
 
 
 class StructureEdit(BaseModel):
@@ -98,7 +113,7 @@ def create_app(token: str) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None)
     app.state.run = None
     app.state.window = None
-    app.state.ai_client = None   # tests inject fakes here
+    app.state.engine = None      # tests inject fakes here
     app.state.gcs = None
 
     def auth(x_token: str = Header(default="")):
@@ -179,18 +194,40 @@ def create_app(token: str) -> FastAPI:
         if old:
             old.db.close()
         db_path = os.path.join(data_dir(), time.strftime("run-%Y%m%d-%H%M%S.sqlite"))
-        rules_path = os.path.join(os.path.dirname(data_dir()), "folder-rules.json")
         roots = sources.top_level(body.roots)
         saved = {os.path.normcase(it["path"]): it for it in sources.load(sources_path())}
         srcs = []
         for i, r in enumerate(roots):
             it = saved.get(os.path.normcase(r))
             srcs.append({"id": it["id"] if it else f"s{i + 1}", "name": it["name"] if it else r, "path": r})
-        run = Run(roots, body.types, body.level, db_path, rules_path, srcs,
-                  os.path.join(os.path.dirname(data_dir()), "taxonomy.json"))
+        run = Run(roots, body.types, body.level, db_path, saved_file("folder-rules.json"), srcs,
+                  saved_file("taxonomy.json"), config.load(settings_path()))
         app.state.run = run
         run.start()
         return run.status()
+
+    def last_run_path():
+        """The newest run on disk, if it can be continued."""
+        folder = data_dir()
+        names = sorted((n for n in os.listdir(folder) if n.startswith("run-") and n.endswith(".sqlite")), reverse=True)
+        return os.path.join(folder, names[0]) if names else None
+
+    @app.get("/api/last-run", dependencies=[Depends(auth)])
+    def last_run():
+        path = last_run_path()
+        return {"run": Run.saved(path) if path and not app.state.run else None}
+
+    @app.post("/api/run/resume", dependencies=[Depends(auth)])
+    def resume():
+        path = last_run_path()
+        if app.state.run or not path:
+            raise HTTPException(409, "אין ריצה קודמת להמשיך")
+        try:
+            app.state.run = Run.resume(path, saved_file("folder-rules.json"), saved_file("taxonomy.json"),
+                                       config.load(settings_path()))
+        except ValueError as ex:
+            raise HTTPException(400, str(ex))
+        return app.state.run.status()
 
     @app.get("/api/run", dependencies=[Depends(auth)])
     def status():
@@ -247,8 +284,50 @@ def create_app(token: str) -> FastAPI:
             raise HTTPException(400, "לא ניתן לפתוח את הקובץ במחשב הזה")
         return {"ok": True}
 
+    def saved_file(name):
+        return os.path.join(os.path.dirname(data_dir()), name)
+
     def settings_path():
-        return os.path.join(os.path.dirname(data_dir()), "config.json")
+        return saved_file("config.json")
+
+    def engine(cfg):
+        return app.state.engine or providers.Engine(cfg, saved_file("api-keys.json"))
+
+    def icon(family):
+        """A mark placed in static/providers/ replaces the built-in letter."""
+        for ext in ("svg", "png"):
+            if os.path.isfile(os.path.join(STATIC, "providers", f"{family}.{ext}")):
+                return f"/static/providers/{family}.{ext}"
+        return None
+
+    @app.get("/api/providers", dependencies=[Depends(auth)])
+    def list_providers():
+        return [{**p, "icon": icon(p["family"])} for p in providers.describe(saved_file("api-keys.json"))]
+
+    @app.post("/api/keys", dependencies=[Depends(auth)])
+    def set_key(body: ApiKey):
+        try:
+            providers.save_key(saved_file("api-keys.json"), body.provider, body.key)
+        except ValueError as ex:
+            raise HTTPException(400, str(ex))
+        return list_providers()
+
+    @app.get("/api/models", dependencies=[Depends(auth)])
+    def models():
+        """The last list that was fetched, so the screen opens at once."""
+        try:
+            with open(saved_file("models.json"), encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {"groups": [], "for": ""}
+
+    @app.post("/api/models", dependencies=[Depends(auth)])
+    def refresh_models(body: Settings):
+        cfg = set_settings(body)
+        out = {"groups": engine(cfg).catalog(config.SUGGESTED), "for": f"{cfg['project']}/{cfg['location']}"}
+        with open(saved_file("models.json"), "w", encoding="utf-8") as f:
+            json.dump(out, f, ensure_ascii=False)
+        return out
 
     @app.get("/api/settings", dependencies=[Depends(auth)])
     def get_settings():
@@ -267,21 +346,18 @@ def create_app(token: str) -> FastAPI:
             cfg = config.save(settings_path(), body.model_dump())
         except ValueError as ex:
             raise HTTPException(400, str(ex))
-        models = list(dict.fromkeys([cfg["model_fast"], cfg["model_strong"]] + config.CANDIDATES))
-        return {**ai.check(cfg, models), "settings": cfg}
+        return {"stages": engine(cfg).check(), "settings": cfg}
 
     @app.get("/api/run/ai-estimate", dependencies=[Depends(auth)])
     def ai_estimate():
-        files = current().ai_candidates()
-        return {"files": len(files), "tokens": ai.estimate_tokens(files) if files else 0}
+        files, chars = current().ai_waiting()
+        return {"files": files, "tokens": ai.estimate_tokens(files, chars)}
 
     @app.post("/api/run/ai", dependencies=[Depends(auth)])
     def ai_start():
         cfg = config.load(settings_path())
         try:
-            client = app.state.ai_client or ai.Vertex(cfg)
-            cache = ai.Cache(os.path.join(os.path.dirname(data_dir()), "ai-cache.sqlite"))
-            current().start_ai(cfg, client.generate, cache)
+            current().start_ai(cfg, engine(cfg), ai.Cache(saved_file("ai-cache.sqlite")))
         except ValueError as ex:
             raise HTTPException(400, str(ex))
         except Exception as ex:
@@ -308,7 +384,7 @@ def create_app(token: str) -> FastAPI:
     def upload_start():
         cfg = config.load(settings_path())
         try:
-            gcs = app.state.gcs or upload.Gcs((app.state.ai_client or ai.Vertex(cfg)).session)
+            gcs = app.state.gcs or upload.Gcs()
             current().start_upload(cfg, gcs)
         except ValueError as ex:
             raise HTTPException(400, str(ex))

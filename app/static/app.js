@@ -21,7 +21,7 @@ const REASONS = {
   duplicate: 'כפילות מלאה', link: 'קיצור דרך', cloud_only: 'נמצא רק בענן',
   header_mismatch: 'התוכן לא תואם לסיומת', no_access: 'אין הרשאה', unreadable: 'לא ניתן לקריאה',
   older_version: 'גרסה ישנה', draft: 'טיוטה', draft_suspect: 'חשד לטיוטה', version_unclear: 'גרסה אחרונה לא ברורה',
-  password_protected: 'מוגן בסיסמה', scanned_no_text: 'סרוק, בלי טקסט', corrupt: 'קובץ פגום', no_text: 'כמעט בלי טקסט',
+  password_protected: 'מוגן בסיסמה', scanned_no_text: 'סרוק, בלי טקסט', corrupt: 'קובץ פגום', too_large: 'מסמך גדול מאוד', too_slow: 'הקריאה נתקעה', bad_name: 'שם קובץ לא תקין', no_text: 'כמעט בלי טקסט',
   user_rule: 'חוק תיקייה שמור', user_excluded: 'הוחרג בתור האישור',
   ai_irrelevant: 'AI: לא רלוונטי למאגר', ai_unsure: 'AI לא הצליח להכריע',
 };
@@ -34,6 +34,8 @@ const WHY = {
   scanned_no_text: 'המסמך הוא תמונה סרוקה בלי שכבת טקסט. בלי OCR הוא ריק לסוכנים.',
   corrupt: 'הקובץ לא נפתח כמו שצריך. ייתכן שהוא שבור.',
   no_text: 'כמעט אין בקובץ טקסט.',
+  too_large: 'המסמך גדול מ-200MB ולכן לא נפתח כאן. אפשר לאשר אותו להעלאה בלי בדיקת תוכן.',
+  too_slow: 'קריאת המסמך לא הסתיימה תוך דקה ונעצרה, כדי לא לתקוע את הריצה.',
   ai_unsure: 'שני המודלים לא היו בטוחים מספיק, אז ההחלטה אצלך.',
 };
 const STATE = { excluded: 'הוחרג', review: 'לאישור', failed: 'נכשל' };
@@ -689,10 +691,116 @@ document.addEventListener('keydown', (ev) => {
 });
 
 /* ---------- settings ---------- */
-const SET = { project: 'setProject', location: 'setLocation', model_fast: 'setFast', model_strong: 'setStrong', bucket: 'setBucket', bq_dataset: 'setDataset', split_ratio: 'setSplitRatio', split_min: 'setSplitMin' };
-const readSettings = () => Object.fromEntries(Object.entries(SET).map(([k, id]) => [k, ['split_ratio', 'split_min'].includes(k) ? Number($(id).value) || null : $(id).value.trim()]));
-const fillSettings = (cfg) => { Object.entries(SET).forEach(([k, id]) => { $(id).value = cfg[k] || ''; }); $('aFast').textContent = cfg.model_fast; $('aStrong').textContent = cfg.model_strong; };
-$('settingsBtn').onclick = async () => { $('setMsg').textContent = ''; $('setError').textContent = ''; fillSettings(await api('/api/settings')); show('settings'); };
+const SET = { project: 'setProject', location: 'setLocation', bucket: 'setBucket', bq_dataset: 'setDataset', split_ratio: 'setSplitRatio', split_min: 'setSplitMin',
+  base_url: 'setBase', claude_location: 'setClaudeLoc', scan_workers: 'setScanW', extract_workers: 'setExtractW', ai_workers: 'setAiW', upload_workers: 'setUploadW' };
+const pick = { fast: { provider: 'vertex', model: '' }, strong: { provider: 'vertex', model: '' } };
+let provs = [], modelList = { groups: [], for: '' }, claudeOn = 0, showOff = false;
+const prov = (id) => provs.find((p) => p.id === id) || { name: id, family: 'custom' };
+
+// our own marks: a letter on a tint. A file in static/providers/ takes its place.
+const MARKS = { gemini: 'G', claude: 'C', openai: 'O', deepseek: 'D', mistral: 'M', custom: '⌁' };
+function mark(id) {
+  const p = prov(id);
+  if (p.icon) return el('img', { class: 'mark', src: p.icon, alt: '' });
+  return el('span', { class: 'mark m-' + p.family, 'aria-hidden': 'true' }, MARKS[p.family] || '?');
+}
+
+function readSettings() {
+  const out = Object.fromEntries(Object.entries(SET).map(([k, id]) => {
+    const f = $(id);
+    return [k, f.type === 'number' ? (f.value === '' ? null : Number(f.value)) : f.value.trim()];
+  }));
+  return { ...out, claude_on_vertex: claudeOn, provider_fast: pick.fast.provider, model_fast: pick.fast.model, provider_strong: pick.strong.provider, model_strong: pick.strong.model };
+}
+function fillSettings(cfg) {
+  Object.entries(SET).forEach(([k, id]) => { $(id).value = cfg[k] ?? ''; });
+  claudeOn = cfg.claude_on_vertex;
+  Object.assign(pick.fast, { provider: cfg.provider_fast, model: cfg.model_fast });
+  Object.assign(pick.strong, { provider: cfg.provider_strong, model: cfg.model_strong });
+  $('aFast').replaceChildren(mark(cfg.provider_fast), cfg.model_fast);
+  $('aStrong').replaceChildren(mark(cfg.provider_strong), cfg.model_strong);
+}
+
+function radio(which, provider, m) {
+  const on = pick[which].provider === provider && pick[which].model === m.id;
+  const r = el('input', { type: 'radio', name: 'pick-' + which, 'aria-label': (which === 'fast' ? 'סיווג ראשון: ' : 'חוות דעת שנייה: ') + m.id });
+  r.checked = on;
+  r.disabled = !m.ok && !on;
+  r.onchange = () => { Object.assign(pick[which], { provider, model: m.id }); $('setMsg').textContent = 'הבחירה עוד לא נשמרה.'; };
+  return el('td', { class: 'pick' }, r);
+}
+function renderModels() {
+  const t = $('modelTable');
+  t.querySelectorAll('tbody').forEach((b) => b.remove());
+  let off = 0, on = 0;
+  modelList.groups.forEach((g) => {
+    const p = prov(g.provider), body = el('tbody', {});
+    body.append(el('tr', { class: 'grp' }, el('th', { colspan: '4', scope: 'rowgroup' }, mark(g.provider), p.name,
+      p.in_project ? '' : el('span', { class: 'out' }, 'הטקסט יוצא מהפרויקט שלך אל הספק'))));
+    if (g.error) body.append(el('tr', {}, el('td', { colspan: '4', class: 's-no' }, g.error)));
+    g.models.forEach((m) => {
+      const chosen = ['fast', 'strong'].some((w) => pick[w].provider === g.provider && pick[w].model === m.id);
+      if (m.ok) on++; else off++;
+      if (!m.ok && !showOff && !chosen) return;
+      body.append(el('tr', { class: m.ok ? '' : 'off' }, el('td', { class: 'name' }, mark(g.provider), el('span', { class: 'path' }, m.id)),
+        radio('fast', g.provider, m), radio('strong', g.provider, m),
+        el('td', { class: m.ok ? 's-ok' : 's-no', title: m.note }, m.ok ? 'זמין' : 'לא זמין', !m.ok && showOff ? el('span', { class: 'why path' }, m.note) : '')));
+    });
+    t.append(body);
+  });
+  t.hidden = !modelList.groups.length;
+  $('showOff').hidden = !off;
+  $('showOff').textContent = showOff ? 'להסתיר את הלא זמינים' : `להציג גם ${off} שלא זמינים בפרויקט ובאזור`;
+  return on;
+}
+$('showOff').onclick = () => { showOff = !showOff; renderModels(); };
+
+async function loadModels() {
+  if (!$('setProject').value.trim() || !$('setLocation').value.trim()) { $('modelsMsg').textContent = 'ממלאים Project ID ואזור, ואז אפשר למשוך את הרשימה.'; return; }
+  $('loadModels').disabled = true;
+  $('modelsMsg').textContent = 'מושך את הרשימה ובודק כל מודל מול הפרויקט והאזור.';
+  try {
+    modelList = await post('/api/models', readSettings());
+    const n = renderModels();
+    $('modelsMsg').textContent = n ? `${n} מודלים זמינים. בוחרים אחד לכל שלב ושומרים.` : 'לא נמצא מודל זמין. הפירוט בטבלה.';
+  } catch (e) { $('modelsMsg').textContent = e.message; }
+  $('loadModels').disabled = false;
+}
+$('loadModels').onclick = loadModels;
+
+function syncProvider() {
+  const p = prov($('keyProvider').value), claude = p.id === 'vertex_claude', custom = p.id === 'custom';
+  const active = claude ? !!claudeOn : custom ? !!$('setBase').value : !!p.key;
+  $('keyField').hidden = claude; $('baseField').hidden = !custom; $('claudeField').hidden = !claude;
+  $('dropProvider').hidden = !active || p.key === 'env';
+  $('keyMsg').textContent = p.key === 'env' ? `המפתח נלקח ממשתנה הסביבה ${p.env}.` : p.key === 'saved' ? 'יש מפתח שמור.' : '';
+  $('keyValue').value = '';
+}
+$('keyProvider').onchange = syncProvider;
+async function setProvider(add) {
+  const p = prov($('keyProvider').value);
+  try {
+    if (p.id === 'vertex_claude') claudeOn = add ? 1 : 0;
+    else {
+      const key = $('keyValue').value.trim();
+      if (p.id === 'custom' && !add) $('setBase').value = '';
+      if (add && p.auth === 'key' && !key && !p.key) { $('keyMsg').textContent = 'חסר מפתח.'; return; }
+      if (key || !add) provs = await post('/api/keys', { provider: p.id, key: add ? key : '' });
+    }
+    syncProvider();
+    await loadModels();
+  } catch (e) { $('keyMsg').textContent = e.message; }
+}
+$('addProvider').onclick = () => setProvider(true);
+$('dropProvider').onclick = () => setProvider(false);
+
+$('settingsBtn').onclick = async () => {
+  $('setMsg').textContent = ''; $('setError').textContent = ''; $('checkOut').hidden = true; $('modelsMsg').textContent = '';
+  const cfg = await api('/api/settings');
+  modelList = await api('/api/models');
+  fillSettings(cfg); renderModels(); syncProvider(); show('settings');
+  if (cfg.project && cfg.location && modelList.for !== `${cfg.project}/${cfg.location}`) loadModels();
+};
 $('settingsBack').onclick = () => { show(lastView); if (lastView === 'run' && last && !ACTIVE.includes(last.phase)) loadAiEstimate(); };
 $('saveSettings').onclick = async () => {
   $('setError').textContent = '';
@@ -702,17 +810,31 @@ $('checkAi').onclick = async () => {
   $('setError').textContent = ''; $('setMsg').textContent = 'בודק, זה לוקח כמה שניות.'; $('checkOut').hidden = true;
   try {
     const r = await post('/api/ai/check', readSettings());
-    $('setMsg').textContent = '';
-    if (r.error) { $('setError').textContent = r.error; return; }
-    $('checkWho').textContent = 'מחובר: ' + r.identity;
-    $('checkRows').replaceChildren(...r.models.map((m) => el('tr', {}, el('td', { class: 'path' }, m.model), el('td', { class: m.ok ? 's-ok' : 's-no' }, m.ok ? 'עונה' : 'לא זמין'), el('td', { class: 'mute path' }, m.error))));
+    fillSettings(r.settings);
+    $('setMsg').textContent = 'נשמר.';
+    $('checkOut').replaceChildren(...r.stages.map((x) => el('li', {}, mark(x.provider), el('span', { class: 'path' }, x.model || '–'),
+      el('span', { class: x.ok ? 's-ok' : 's-no' }, (x.stage === 'fast' ? 'סיווג ראשון: ' : 'חוות דעת שנייה: ') + (x.ok ? 'עונה' : x.error)))));
     $('checkOut').hidden = false;
   } catch (e) { $('setMsg').textContent = ''; $('setError').textContent = e.message; }
+};
+
+/* ---------- continue the last run ---------- */
+api('/api/last-run').then(({ run }) => {
+  if (!run || run.delivered) return;
+  $('lastRunText').textContent = `יש ריצה שלא הושלמה: ${fmt(run.scanned)} קבצים מ-${run.roots.join(', ')}. ${fmt(run.review)} לאישור, ${fmt(run.uploaded)} הועלו.`;
+  $('lastRun').hidden = false;
+}).catch(() => {});
+$('resumeBtn').onclick = async () => {
+  try { renderRun(await post('/api/run/resume')); show('run'); await poll(); } catch (e) { $('setupError').textContent = e.message; }
 };
 
 document.querySelectorAll('a[data-link]').forEach((a) => {
   a.onclick = (ev) => { ev.preventDefault(); post('/api/open-link/' + a.dataset.link); };
 });
 
-api('/api/settings').then(fillSettings).catch(() => {});
+api('/api/providers').then(async (list) => {
+  provs = list;
+  $('keyProvider').replaceChildren(...provs.filter((p) => p.id !== 'vertex').map((p) => el('option', { value: p.id }, p.name)));
+  fillSettings(await api('/api/settings'));
+}).catch(() => {});
 api('/api/config').then(renderSetup).catch((e) => { $('setupError').textContent = e.message; });

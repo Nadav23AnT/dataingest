@@ -106,7 +106,7 @@ def sql_steps(project: str, dataset: str, location: str, manifest_uri: str, raw_
          f"OPTIONS (description = 'One row per ingested document. Files live in Cloud Storage at gcs_uri.');"),
         ("טעינת הריצה", "טוען את ה-manifest לטבלת ביניים וממזג לפי document_id. הרצה חוזרת לא יוצרת כפילויות: קובץ קיים מתעדכן, חדש נוסף.",
          f"LOAD DATA OVERWRITE {ds}.stage_documents` (\n{_columns(DOCUMENT_COLUMNS, False)}\n)\n"
-         f"FROM FILES (format = 'JSON', uris = ['{manifest_uri}documents.jsonl']);\n\n"
+         f"FROM FILES (format = 'JSON', uris = ['{manifest_uri}documents-*.jsonl']);\n\n"
          f"MERGE {ds}.documents` AS T\nUSING {ds}.stage_documents` AS S\nON T.document_id = S.document_id\n"
          f"WHEN MATCHED THEN UPDATE SET\n    {updates}\nWHEN NOT MATCHED THEN INSERT ROW;"),
         ("טבלת הנושאים", "היער כולו: לכל צומת הורה, רמה ונתיב מלא. מוחלפת בכל ריצה, והמזהים יציבים בין ריצות.",

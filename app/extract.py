@@ -89,6 +89,11 @@ def _eml(path):
 HANDLERS = {".pdf": _pdf, ".docx": _docx, ".xlsx": _xlsx, ".pptx": _pptx, ".eml": _eml}
 
 
+def needs_parser(ext: str) -> bool:
+    """Document formats go to a separate process; the rest is a plain read or nothing at all."""
+    return ext in HANDLERS
+
+
 def extract(path: str, ext: str):
     """(text, problem). Both None means this type has no local extractor yet."""
     try:

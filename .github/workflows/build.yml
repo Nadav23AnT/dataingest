@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -25,6 +25,8 @@ jobs:
             asset: DataIngest-linux-x64
             data: "app/static:app/static"
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write      # only used to attach the builds to a release
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -43,6 +45,11 @@ jobs:
       - name: Rename
         shell: bash
         run: mv "dist/${{ matrix.artifact }}" "dist/${{ matrix.asset }}"
+      - name: Start the built program and run its self-test
+        shell: bash
+        run: |
+          chmod +x "dist/${{ matrix.asset }}"
+          "dist/${{ matrix.asset }}" --selftest || { cat dataingest-selftest.txt; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.asset }}
