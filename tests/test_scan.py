@@ -1,5 +1,6 @@
 import os
 import time
+import unicodedata
 
 from app import rules
 from app.scanner import Run
@@ -61,6 +62,29 @@ def test_versions():
     assert v.is_draft("סיכום - לא סופי.docx") and not v.is_final("סיכום - לא סופי.docx")
     keep = v.pick_latest([(5, 1, "plan v2.docx"), (9, 2, "plan draft.docx"), (1, 3, "plan final.docx")])
     assert keep[1] == 3
+
+
+def test_versions_other_languages():
+    from app import versions as v
+    nfd = unicodedata.normalize
+    for name in ["informe borrador.docx", "rapport brouillon.docx", "Bericht_Entwurf.docx",
+                 "отчёт черновик.docx", "تقرير - المسودة.docx", "\u200fمسودة التقرير.docx"]:
+        assert v.is_draft(name), name
+    for name in ["informe definitivo.docx", "rapport définitif.docx", nfd("NFD", "rapport définitif.docx"),
+                 nfd("NFD", "Bericht endgültig.docx"), "отчёт окончательный.docx"]:
+        assert v.is_final(name), name
+    for name in ["plan versión 2.docx", nfd("NFD", "plan versión 2.docx"), "plan Version 3.docx",
+                 "plan версия 2.docx", "plan - Copie.docx",
+                 "plan - копия.docx", "plan borrador.docx", "plan Entwurf.docx"]:
+        assert v.base_key(name) == "plan", name
+    keep = v.pick_latest([(9, 1, "план черновик.docx"), (1, 2, "план окончательный.docx")])
+    assert keep[1] == 2
+    # Ordinary names that only look alike must not match.
+    for name in ["Entwurfsplanung Halle 3.pdf", "копия паспорта.pdf", "Kopiervorlage.pdf",
+                 "conversion 2.xlsx", "Versionen im Vergleich.docx", "the definitive guide.pdf",
+                 "финал чемпионата.mp4", "Copia de DNI.pdf"]:
+        assert not v.has_marker(name), name
+    assert v.base_key("копия паспорта.pdf") != v.base_key("паспорта.pdf")
 
 
 def test_stage2(tmp_path):
