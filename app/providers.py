@@ -7,6 +7,7 @@ import json
 import os
 import threading
 
+from .i18n import t
 from .parallel import Throttle, pmap, retry
 
 VERTEX, VERTEX_CLAUDE, ANTHROPIC, CUSTOM = "vertex", "vertex_claude", "anthropic", "custom"
@@ -60,7 +61,7 @@ def load_keys(path: str) -> dict:
 
 def save_key(path: str, provider: str, key: str):
     if provider not in BY_ID or BY_ID[provider]["auth"] == "gcp":
-        raise ValueError("לספק הזה אין מפתח")
+        raise ValueError(t("This provider has no key."))
     keys = load_keys(path)
     if key.strip():
         keys[provider] = key.strip()
@@ -126,12 +127,12 @@ def send(do):
     try:
         r = do()
     except (requests.RequestException, google.auth.exceptions.TransportError) as ex:
-        raise AiError(f"שגיאת רשת: {ex}", "busy")
+        raise AiError(t("Network error: {error}", error=ex), "busy")
     if r.status_code == 200:
         try:
             return r.json()
         except ValueError:
-            raise AiError("תשובה שאינה JSON מהשרת", "answer")
+            raise AiError(t("The model's answer was not usable: {error}", error="not JSON"), "answer")
     wait = None
     try:
         wait = max(0.0, float(r.headers.get("Retry-After", "")))
@@ -171,7 +172,7 @@ def google_sessions():
     try:
         creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
     except google.auth.exceptions.DefaultCredentialsError:
-        raise AiError("לא נמצאה התחברות ל-Google Cloud במחשב הזה. להריץ: gcloud auth application-default login")
+        raise AiError(t("No Google Cloud sign-in was found on this computer. Run: gcloud auth application-default login"))
     return PerThread(lambda: AuthorizedSession(creds)), creds
 
 
@@ -210,13 +211,13 @@ def _loads(text: str):
     try:
         return json.loads(text)
     except ValueError as ex:
-        raise AiError(f"תשובה לא תקינה מהמודל: {ex}", "answer")
+        raise AiError(t("The model's answer was not usable: {error}", error=ex), "answer")
 
 
 def _unwrap(obj, is_wrapped):
     if is_wrapped:
         if not isinstance(obj, dict) or not isinstance(obj.get("items"), list):
-            raise AiError("תשובה לא תקינה מהמודל: חסר items", "answer")
+            raise AiError(t("The model's answer was not usable: {error}", error="no items"), "answer")
         return obj["items"]
     return obj
 
@@ -244,7 +245,7 @@ class Gemini:
             parts = resp["candidates"][0]["content"]["parts"]
             text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
         except (KeyError, IndexError, TypeError) as ex:
-            raise AiError(f"תשובה לא תקינה מהמודל: {ex}", "answer")
+            raise AiError(t("The model's answer was not usable: {error}", error=ex), "answer")
         usage = resp.get("usageMetadata", {})
         return _loads(text), usage.get("promptTokenCount", 0), usage.get("candidatesTokenCount", 0)
 
@@ -293,7 +294,7 @@ class Claude:
             self._no_effort.add(model)       # older models have no effort setting
             resp = self._post(model, {**body, "output_config": {"format": out["format"]}})
         if resp.get("stop_reason") in ("refusal", "max_tokens"):
-            raise AiError(f"המודל לא השלים את התשובה ({resp['stop_reason']})", "answer")
+            raise AiError(t("The model's answer was not usable: {error}", error=resp['stop_reason']), "answer")
         text = "".join(b.get("text", "") for b in resp.get("content") or [] if b.get("type") == "text")
         usage = resp.get("usage", {})
         return _unwrap(_loads(text), is_wrapped), usage.get("input_tokens", 0), usage.get("output_tokens", 0)
@@ -334,7 +335,7 @@ class OpenAICompatible:
         try:
             text = resp["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError) as ex:
-            raise AiError(f"תשובה לא תקינה מהמודל: {ex}", "answer")
+            raise AiError(t("The model's answer was not usable: {error}", error=ex), "answer")
         usage = resp.get("usage") or {}
         return _unwrap(_loads(text), is_wrapped), usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)
 
@@ -349,21 +350,21 @@ class OpenAICompatible:
 def client(provider: str, cfg: dict, keys_path: str, google=None):
     """Build the client of one provider. `google` is a cached google_sessions() result."""
     if provider not in BY_ID:
-        raise AiError(f"ספק לא מוכר: {provider}")
+        raise AiError(t("Unknown AI provider: {name}", name=provider))
     p = BY_ID[provider]
     if p["auth"] == "gcp":
         if not cfg.get("project") or not cfg.get("location"):
-            raise AiError("חסר Project ID או אזור במסך החיבור")
+            raise AiError(t("The Project ID or region is missing on the connection screen."))
         sessions = (google or google_sessions())[0]
         return Gemini.vertex(cfg, sessions) if provider == VERTEX else Claude.vertex(cfg, sessions)
     key, _ = key_for(provider, keys_path)
     if not key and p["auth"] == "key":
-        raise AiError(f"חסר מפתח API ל-{p['name']}. להגדיר במסך החיבור או במשתנה הסביבה {p['env']}")
+        raise AiError(t("The API key for {name} is missing. Add it on the connection screen or in the environment variable {env}", name=p["name"], env=p["env"]))
     if provider == ANTHROPIC:
         return Claude.anthropic(key)
     base = cfg.get("base_url", "") if provider == CUSTOM else p["base"]
     if not base:
-        raise AiError("חסרה כתובת בסיס לנקודת הקצה (לדוגמה http://localhost:11434/v1)")
+        raise AiError(t("The endpoint address is missing, for example http://localhost:11434/v1"))
     return OpenAICompatible(base, key, p.get("extra"))
 
 
@@ -403,7 +404,7 @@ class Engine:
             row = {"stage": which, "provider": provider, "model": model, "ok": False, "error": ""}
             try:
                 if not model:
-                    raise AiError("לא נבחר מודל")
+                    raise AiError(t("No model was chosen."))
                 self._client(provider).ping(model)
                 row["ok"] = True
             except Exception as ex:
@@ -430,7 +431,7 @@ class Engine:
                 try:
                     names = c.models()
                 except AiError as ex:
-                    names, group["error"] = [], f"לא התקבלה רשימה מהספק, מוצגים שמות מוכרים. {ex}"
+                    names, group["error"] = [], t("The provider returned no list, so known names are shown. {error}", error=ex)
                 names = list(dict.fromkeys(names or suggested.get(pid, [])))
                 chosen = [m for which in ("fast", "strong") for q, m in [self.stage(which)] if q == pid and m]
                 names += [m for m in chosen if m not in names]

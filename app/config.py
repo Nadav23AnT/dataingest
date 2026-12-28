@@ -1,6 +1,7 @@
 """App settings, kept as JSON next to the run data."""
 import json
 
+from .i18n import t
 from .providers import BY_ID
 
 DEFAULTS = {
@@ -16,6 +17,8 @@ DEFAULTS = {
     "batch_size": 30,
     "bucket": "",
     "bq_dataset": "ingest",
+    "language": "en",
+    "content_language": "",        # topics and reasons written by the AI; empty = same as the interface
     "split_ratio": 0.02,      # a branch splits when it holds more than this share of the run...
     "split_min": 200,         # ...and at least this many documents
     "max_depth": 4,
@@ -51,15 +54,17 @@ def save(path: str, values: dict) -> dict:
         if k == "bucket" and v is not None:
             v = str(v).strip()
             if v and not v.startswith("gs://"):
-                raise ValueError("יעד ה-bucket צריך להתחיל ב-gs://")
+                raise ValueError(t("The target bucket must start with gs://"))
             cfg[k] = v.rstrip("/")
+        elif k == "content_language" and v is not None:
+            cfg[k] = str(v)
         elif k == "base_url" and v is not None:
             v = str(v).strip().rstrip("/")
             if v and not v.startswith(("http://", "https://")):
-                raise ValueError("כתובת נקודת הקצה צריכה להתחיל ב-http:// או https://")
+                raise ValueError(t("The endpoint address must start with http:// or https://"))
             cfg[k] = v
         elif k.startswith("provider_") and v and v not in BY_ID:
-            raise ValueError("ספק AI לא מוכר")
+            raise ValueError(t("Unknown AI provider: {name}", name=v))
         elif k in LIMITS and v is not None:
             low, high = LIMITS[k]
             cfg[k] = min(high, max(low, int(v)))

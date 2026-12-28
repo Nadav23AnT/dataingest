@@ -3,6 +3,8 @@ import json
 import os
 import uuid
 
+from .i18n import t
+
 
 def load(path: str) -> list:
     try:
@@ -22,7 +24,7 @@ def add(path: str, name: str, folder: str) -> dict:
     folder = os.path.abspath(folder)
     for it in items:
         if os.path.normcase(it["path"]) == os.path.normcase(folder):
-            raise ValueError("המקור הזה כבר ברשימה")
+            raise ValueError(t("This source is already on the list."))
     item = {"id": uuid.uuid4().hex[:8], "name": name.strip() or folder, "kind": "folder", "path": folder}
     items.append(item)
     save(path, items)

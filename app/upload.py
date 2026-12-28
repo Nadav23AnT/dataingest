@@ -1,6 +1,7 @@
 """Upload to Cloud Storage through the JSON API, with the Google Cloud identity on this machine."""
 import urllib.parse
 
+from .i18n import t
 from .providers import BUSY_STATUS, PerThread, google_sessions
 
 CHUNK = 8 * 1024 * 1024
@@ -25,7 +26,7 @@ class Gcs:
         try:
             r = self.sessions.get().request(method, url, **kw)
         except (requests.RequestException, google.auth.exceptions.TransportError) as ex:
-            raise UploadError(f"שגיאת רשת: {ex}", busy=True)
+            raise UploadError(t("Network error: {error}", error=ex), busy=True)
         if r.status_code in ok:
             return r
         try:
@@ -52,7 +53,7 @@ class Gcs:
             while sent < size:
                 chunk = f.read(min(CHUNK, size - sent))
                 if not chunk:
-                    raise UploadError("הקובץ השתנה בזמן ההעלאה")
+                    raise UploadError(t("The file changed during the upload."))
                 end = sent + len(chunk) - 1
                 self._send("PUT", session_uri, ok=(200, 201, 308), data=chunk, timeout=600,
                            headers={"Content-Range": f"bytes {sent}-{end}/{size}"})

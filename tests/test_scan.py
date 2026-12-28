@@ -281,7 +281,7 @@ def test_forest_upload_and_sql(tmp_path):
     try:
         run.start_upload(cfg, gcs); assert False
     except ValueError as ex:
-        assert "לאשר את המבנה" in str(ex)
+        assert "Approve the structure" in str(ex)
     # the user edits before approving: rename a branch, merge the small root into the big one
     run.edit_structure("rename", "procurement_tenders", name="מכרזים פומביים")
     run.edit_structure("merge", "c01", target="procurement")

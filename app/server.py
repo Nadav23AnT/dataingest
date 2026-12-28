@@ -15,7 +15,8 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import ai, config, export, providers, rules, sources, upload
+from . import ai, config, export, i18n, providers, rules, sources, upload
+from .i18n import t
 from .scanner import Run
 
 LINKS = {"linkedin": "https://www.linkedin.com/in/nadavchen97",
@@ -45,10 +46,15 @@ class Settings(BaseModel):
     base_url: str | None = None
     claude_location: str = ""
     claude_on_vertex: int | None = None
+    content_language: str | None = None
     scan_workers: int | None = None
     extract_workers: int | None = None
     ai_workers: int | None = None
     upload_workers: int | None = None
+
+
+class Language(BaseModel):
+    language: str
 
 
 class ApiKey(BaseModel):
@@ -128,7 +134,12 @@ def create_app(token: str) -> FastAPI:
     @app.get("/", response_class=HTMLResponse)
     def index():
         with open(os.path.join(STATIC, "index.html"), encoding="utf-8") as f:
-            return f.read().replace("__TOKEN__", token)
+            page = f.read()
+        info = i18n.use(config.load(settings_path())["language"])
+        texts = {"language": info["id"], "languages": i18n.languages(), "texts": i18n.catalog()}
+        # "<" is escaped so that no text can close the script tag
+        return (page.replace("__LANG__", info["id"]).replace("__DIR__", info["dir"]).replace("__TOKEN__", token)
+                .replace("__I18N__", json.dumps(texts, ensure_ascii=False).replace("<", "\\u003c")))
 
     @app.get("/api/config", dependencies=[Depends(auth)])
     def app_config():
@@ -155,7 +166,7 @@ def create_app(token: str) -> FastAPI:
     @app.post("/api/sources", dependencies=[Depends(auth)])
     def add_source(body: NewSource):
         if not body.path.strip() or not os.path.isdir(body.path.strip()):
-            raise HTTPException(400, "הנתיב לא קיים, או שלמשתמש שמריץ את האפליקציה אין גישה אליו")
+            raise HTTPException(400, t("The path does not exist, or the user running the app has no access to it."))
         try:
             sources.add(sources_path(), body.name, body.path.strip())
         except ValueError as ex:
@@ -182,15 +193,15 @@ def create_app(token: str) -> FastAPI:
     @app.post("/api/run", dependencies=[Depends(auth)])
     def start(body: StartRun):
         if not body.roots:
-            raise HTTPException(400, "יש לבחור לפחות מקור אחד")
+            raise HTTPException(400, t("Choose at least one source."))
         for r in body.roots:
             if not os.path.isdir(r):
-                raise HTTPException(400, f"אין גישה למקור: {r}")
+                raise HTTPException(400, t("No access to the source: {path}", path=r))
         if not body.types:
-            raise HTTPException(400, "יש לבחור לפחות סוג קובץ אחד")
+            raise HTTPException(400, t("Choose at least one file type."))
         old = app.state.run
         if old and old.phase in ("scanning", "dedup", "content", "ai", "upload"):
-            raise HTTPException(409, "כבר יש ריצה פעילה")
+            raise HTTPException(409, t("A run is already active."))
         if old:
             old.db.close()
         db_path = os.path.join(data_dir(), time.strftime("run-%Y%m%d-%H%M%S.sqlite"))
@@ -221,7 +232,7 @@ def create_app(token: str) -> FastAPI:
     def resume():
         path = last_run_path()
         if app.state.run or not path:
-            raise HTTPException(409, "אין ריצה קודמת להמשיך")
+            raise HTTPException(409, t("There is no earlier run to continue."))
         try:
             app.state.run = Run.resume(path, saved_file("folder-rules.json"), saved_file("taxonomy.json"),
                                        config.load(settings_path()))
@@ -252,7 +263,7 @@ def create_app(token: str) -> FastAPI:
     def excluded_types():
         rows = current().db.read(
             "SELECT ext,COUNT(*) FROM files WHERE reason='type_not_selected' GROUP BY ext ORDER BY 2 DESC LIMIT 12")
-        return [{"ext": e or "(ללא סיומת)", "count": c} for e, c in rows]
+        return [{"ext": e or t("(no extension)"), "count": c} for e, c in rows]
 
     @app.get("/api/run/review", dependencies=[Depends(auth)])
     def review(reason: str, limit: int = 300):
@@ -274,14 +285,14 @@ def create_app(token: str) -> FastAPI:
     def open_file(fid: int):
         rows = current().db.read("SELECT path FROM files WHERE id=?", (fid,))
         if not rows:
-            raise HTTPException(400, "לא ניתן לפתוח את הקובץ")
+            raise HTTPException(400, t("The file cannot be opened on this computer."))
         try:
             if hasattr(os, "startfile"):
                 os.startfile(rows[0][0])
             else:
                 subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", rows[0][0]])
         except OSError:
-            raise HTTPException(400, "לא ניתן לפתוח את הקובץ במחשב הזה")
+            raise HTTPException(400, t("The file cannot be opened on this computer."))
         return {"ok": True}
 
     def saved_file(name):
@@ -340,6 +351,12 @@ def create_app(token: str) -> FastAPI:
         except ValueError as ex:
             raise HTTPException(400, str(ex))
 
+    @app.post("/api/language", dependencies=[Depends(auth)])
+    def set_language(body: Language):
+        info = i18n.use(body.language)
+        config.save(settings_path(), {"language": info["id"]})
+        return info
+
     @app.post("/api/ai/check", dependencies=[Depends(auth)])
     def ai_check(body: Settings):
         try:
@@ -356,12 +373,13 @@ def create_app(token: str) -> FastAPI:
     @app.post("/api/run/ai", dependencies=[Depends(auth)])
     def ai_start():
         cfg = config.load(settings_path())
+        cfg["labels_in"] = i18n.english_name(cfg["content_language"])      # fixed for the whole step
         try:
             current().start_ai(cfg, engine(cfg), ai.Cache(saved_file("ai-cache.sqlite")))
         except ValueError as ex:
             raise HTTPException(400, str(ex))
         except Exception as ex:
-            raise HTTPException(400, f"אין חיבור ל-AI. לבדוק במסך החיבור. ({ex})")
+            raise HTTPException(400, t("No connection to the AI. Check the connection screen. ({error})", error=ex))
         return current().status()
 
     @app.get("/api/run/context", dependencies=[Depends(auth)])
@@ -389,14 +407,14 @@ def create_app(token: str) -> FastAPI:
         except ValueError as ex:
             raise HTTPException(400, str(ex))
         except Exception as ex:
-            raise HTTPException(400, f"אין חיבור ל-Google Cloud. לבדוק במסך החיבור. ({ex})")
+            raise HTTPException(400, t("No connection to Google Cloud. Check the connection screen. ({error})", error=ex))
         return current().status()
 
     @app.get("/api/run/handoff", dependencies=[Depends(auth)])
     def handoff():
         run = current()
         if not run.delivery:
-            raise HTTPException(404, "עדיין לא הועלה כלום")
+            raise HTTPException(404, t("Nothing has been uploaded yet."))
         cfg = config.load(settings_path())
         d = run.delivery
         return {**d, "run_id": run.run_id, "failed": run.up["failed"], "dataset": cfg["bq_dataset"],

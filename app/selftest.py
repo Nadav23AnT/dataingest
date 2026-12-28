@@ -24,11 +24,13 @@ def _check():
     from openpyxl import Workbook
     from pptx import Presentation
 
+    from . import i18n
     from .providers import gemini_function
     from .scanner import Run
     from .server import STATIC, create_app
 
     create_app("t")
+    assert len(i18n.languages()) > 1, "language files are missing"
     for name in ("index.html", "app.js", "style.css"):
         assert os.path.getsize(os.path.join(STATIC, name)) > 0, name
 
@@ -36,13 +38,13 @@ def _check():
         root = os.path.join(tmp, "docs")
         os.mkdir(root)
         d = Document()
-        d.add_paragraph("נוהל רכש מעודכן, כולל סמכויות חתימה ולוחות זמנים לשנה הקרובה")
+        d.add_paragraph("Updated purchasing procedure, with signing authority and dates for next year")
         d.save(os.path.join(root, "nohal.docx"))
         w = Workbook()
-        w.active.append(["ספק", "סכום"])
+        w.active.append(["Supplier", "Amount"])
         w.save(os.path.join(root, "budget.xlsx"))
         p = Presentation()
-        p.slides.add_slide(p.slide_layouts[0]).shapes.title.text = "תכנית עבודה שנתית: יעדים, תקציב ולוחות זמנים"
+        p.slides.add_slide(p.slide_layouts[0]).shapes.title.text = "Annual work plan: goals, budget and dates"
         p.save(os.path.join(root, "plan.pptx"))
         with open(os.path.join(root, "broken.docx"), "wb") as f:
             f.write(b"PK\x03\x04 not really a document")
@@ -57,7 +59,7 @@ def _check():
 
         def model(name, body):
             cards = json.loads(body["contents"][0]["parts"][0]["text"])
-            out = [{"id": c["id"], "decision": "keep", "confidence": 1, "topic": "רכש"} for c in cards] if isinstance(cards, list) else {}
+            out = [{"id": c["id"], "decision": "keep", "confidence": 1, "topic": "Purchasing"} for c in cards] if isinstance(cards, list) else {}
             return {"candidates": [{"content": {"parts": [{"text": json.dumps(out)}]}}]}
 
         cfg = {"model_fast": "a", "model_strong": "b"}

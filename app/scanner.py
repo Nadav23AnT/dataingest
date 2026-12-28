@@ -16,6 +16,7 @@ from collections import Counter, deque
 
 from . import ai, collections as coll, export, extract, rules, userrules, versions
 from .db import RunDB
+from .i18n import t
 from .parallel import ProcessWorkers, Throttle, pmap, pmap_chunks, retry
 
 INSERT = ("INSERT INTO files(path,name,ext,size,mtime,state,reason,layer,source,dir) "
@@ -159,7 +160,7 @@ class Run:
         raw = db.get_meta("run")
         db.close()
         if not raw:
-            raise ValueError("אי אפשר להמשיך את הריצה הזו, המיון שלה לא הסתיים")
+            raise ValueError(t("This run cannot be continued, because its sorting did not finish."))
         m = json.loads(raw)
         run = cls(m["roots"], m["types"], m["level"], db_path, rules_path, m["sources"], taxonomy_path, limits)
         run.run_id, run.scanned, run.skipped_dirs = m["run_id"], m["scanned"], m["skipped_dirs"]
@@ -481,10 +482,10 @@ class Run:
 
     def start_ai(self, cfg, engine, cache=None):
         if self.phase in BUSY:
-            raise ValueError("הריצה עדיין פעילה")
+            raise ValueError(t("The run is still active."))
         waiting = self.ai_waiting()[0]
         if not waiting:
-            raise ValueError("אין קבצים שמחכים לסיווג")
+            raise ValueError(t("No files are waiting for classification."))
         self._stop.clear()
         engine.stop = self._stop
         self.error = None
@@ -563,7 +564,7 @@ class Run:
                 self.ai["second_opinions"] += len(batch)
                 for f in batch:
                     ans = result[0].get(f["id"]) or json.loads(f["ai_first"]) or {
-                        "decision": "unsure", "confidence": 0, "reason": "המודל לא החזיר תשובה לקובץ הזה"}
+                        "decision": "unsure", "confidence": 0, "reason": t("The model returned no answer for this file.")}
                     settle(f, ai.final(ans, self.level), ans)
             flush()
             self._apply_folder_rules()
@@ -651,7 +652,7 @@ class Run:
 
     def edit_structure(self, op, node_id, name=None, target=None):
         if self.phase in BUSY:
-            raise ValueError("הריצה עדיין פעילה")
+            raise ValueError(t("The run is still active."))
         if op == "rename":
             coll.rename(self.taxonomy, node_id, name)
         elif op == "move":
@@ -660,7 +661,7 @@ class Run:
             coll.merge(self.taxonomy, node_id, target)
             self.new_nodes.discard(node_id)
         else:
-            raise ValueError("פעולה לא מוכרת")
+            raise ValueError("unknown action")
         self.taxonomy["version"] += 1
         if self.taxonomy_path:
             coll.save(self.taxonomy_path, self.taxonomy)
@@ -685,8 +686,8 @@ class Run:
             if total[n["id"]]:
                 ids = coll.path_ids(tax, n["id"])
                 out.append({"collection_id": n["id"], "parent_id": n["parent_id"], "level": len(ids), "path_ids": ids,
-                            "path_names": " > ".join(nodes[i]["name"] for i in ids), "name": n["name"],
-                            "description": n.get("description", ""), "document_count": direct[n["id"]],
+                            "path_names": " > ".join(coll.label(nodes[i]) for i in ids), "name": coll.label(n),
+                            "description": coll.about(n), "document_count": direct[n["id"]],
                             "document_count_total": total[n["id"]], "taxonomy_version": tax["version"]})
         return out
 
@@ -704,13 +705,13 @@ class Run:
 
         def build(n):
             below = sorted((k for k in kids.get(n["id"], []) if overall[k["id"]]), key=lambda k: -overall[k["id"]])
-            return {"id": n["id"], "name": n["name"], "description": n.get("description", ""), "count": total[n["id"]],
+            return {"id": n["id"], "name": coll.label(n), "description": coll.about(n), "count": total[n["id"]],
                     "new": n["id"] in self.new_nodes, "kids": [build(k) for k in below[:limit]],
                     "more": max(0, len(below) - limit)}
 
         roots = sorted((n for n in kids.get(None, []) if overall[n["id"]] or (n["id"] == coll.UNCLASSIFIED["id"] and total[n["id"]])),
                        key=lambda n: -overall[n["id"]])
-        nodes = [{"id": n["id"], "name": " > ".join(coll.by_id(tax)[i]["name"] for i in coll.path_ids(tax, n["id"]))}
+        nodes = [{"id": n["id"], "name": " > ".join(coll.label(coll.by_id(tax)[i]) for i in coll.path_ids(tax, n["id"]))}
                  for n in tax["nodes"] if n["id"] != coll.UNCLASSIFIED["id"]]
         return {"sources": [x["name"] for x in self.sources], "trees": [build(r) for r in roots],
                 "total": sum(total[r["id"]] for r in roots), "nodes": nodes,
@@ -722,17 +723,17 @@ class Run:
 
     def start_upload(self, cfg, gcs):
         if self.phase in BUSY:
-            raise ValueError("הריצה עדיין פעילה")
+            raise ValueError(t("The run is still active."))
         if self.states["review"] > 0:
-            raise ValueError("יש עדיין קבצים בתור האישור. מעלים רק אחרי שכל קובץ קיבל החלטה.")
+            raise ValueError(t("There are still files in the review queue. Uploading starts only when every file has a decision."))
         if not cfg.get("bucket"):
-            raise ValueError("לא הוגדר bucket יעד. להגדיר במסך \"חיבור ויעד\".")
+            raise ValueError(t('No target bucket is set. Set it under "Connection and target".'))
         self.build_collections()            # no AI here: only fills what is still missing
         if self.new_nodes and not self.structure_ok:
-            raise ValueError("נוספו ענפים חדשים ליער הנושאים. צריך לאשר את המבנה לפני ההעלאה.")
+            raise ValueError(t("New branches were added to the topic forest. Approve the structure before uploading."))
         waiting, size = self.upload_waiting()
         if not waiting and not self.up["ran"]:
-            raise ValueError("אין קבצים להעלות")
+            raise ValueError(t("There are no files to upload."))
         self._stop.clear()
         self.error = None
         self.finished = None
@@ -778,7 +779,7 @@ class Run:
                     self.up["failed"] += 1
                     failed.append((storable(str(ex))[:300], fid))
                     if not good and self.up["failed"] >= 20:
-                        raise RuntimeError(f"20 הקבצים הראשונים נכשלו, כנראה בגלל הרשאה או bucket שגוי. {ex}")
+                        raise RuntimeError(t("The first 20 files failed, probably because of a permission or a wrong bucket. {error}", error=ex))
                 if len(done) + len(failed) >= 200:
                     flush()
             flush()
@@ -787,7 +788,7 @@ class Run:
             self._save()
             self.phase = "stopped" if self._stop.is_set() else "done"
         except Exception as ex:
-            self.error = f"ההעלאה נעצרה: {ex}"
+            self.error = t("The upload stopped: {error}", error=ex)
             self.phase = "done"
             try:
                 flush()
@@ -858,7 +859,7 @@ class Run:
             raise ValueError("bad action")
         with self._decide_lock:
             if self.phase in BUSY:
-                raise ValueError("הריצה עדיין פעילה")
+                raise ValueError(t("The run is still active."))
             if ids is not None:
                 n = self._settle_where(lambda _: action, "user_excluded", "AND id IN (SELECT value FROM json_each(?))",
                                        (json.dumps([int(i) for i in ids]),))

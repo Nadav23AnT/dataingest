@@ -1,6 +1,10 @@
 const token = document.querySelector('meta[name=token]').content;
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => Math.round(n || 0).toLocaleString('en-US');
+const I18N = JSON.parse($('i18n').textContent);
+const LANG = I18N.language, RTL = document.documentElement.dir === 'rtl';
+// the English text is the key; a text with no translation is shown in English
+const t = (text, vars) => (I18N.texts[text] || text).replace(/\{(\w+)\}/g, (all, k) => (!vars || vars[k] === undefined ? all : typeof vars[k] === 'number' ? fmt(vars[k]) : vars[k]));
 const still = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 async function api(path, opts = {}) {
@@ -14,32 +18,47 @@ async function api(path, opts = {}) {
 }
 const post = (path, body) => api(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined });
 
-const TYPE_LABELS = { pdf: 'PDF', word: 'Word', excel: 'Excel', ppt: 'PowerPoint', text: 'טקסט', mail: 'דוא"ל', images: 'תמונות סרוקות', archives: 'ארכיונים' };
-const LEVEL_LABELS = { conservative: 'שמרני', balanced: 'מאוזן', strict: 'אגרסיבי' };
+// the page is written in English: translate its texts, and place the elements of data-t sentences where the language wants them
+document.querySelectorAll('[data-t]').forEach((e) => {
+  const slots = Object.fromEntries([...e.querySelectorAll(':scope > [data-slot]')].map((x) => [x.dataset.slot, x]));
+  e.replaceChildren(...t(e.dataset.t).split(/(\{\w+\})/).map((part) => slots[part.slice(1, -1)] || part));
+  e.dataset.done = '1';
+});
+(function translatePage() {
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const text = n.data.trim();
+    if (text && !n.parentElement.closest('[data-done],script,[translate=no]')) n.data = n.data.replace(text, () => t(text));
+  }
+  for (const a of ['aria-label', 'placeholder']) document.querySelectorAll(`[${a}]`).forEach((e) => e.setAttribute(a, t(e.getAttribute(a))));
+}());
+
+const TYPE_LABELS = { pdf: 'PDF', word: 'Word', excel: 'Excel', ppt: 'PowerPoint', text: t('Text'), mail: t('Email'), images: t('Scanned images'), archives: t('Archives') };
+const LEVEL_LABELS = { conservative: t('Conservative'), balanced: t('Balanced'), strict: t('Strict') };
 const REASONS = {
-  temp_or_system: 'קובץ מערכת או זמני', type_not_selected: 'סוג קובץ שלא נבחר', empty: 'קובץ ריק',
-  duplicate: 'כפילות מלאה', link: 'קיצור דרך', cloud_only: 'נמצא רק בענן',
-  header_mismatch: 'התוכן לא תואם לסיומת', no_access: 'אין הרשאה', unreadable: 'לא ניתן לקריאה',
-  older_version: 'גרסה ישנה', draft: 'טיוטה', draft_suspect: 'חשד לטיוטה', version_unclear: 'גרסה אחרונה לא ברורה',
-  password_protected: 'מוגן בסיסמה', scanned_no_text: 'סרוק, בלי טקסט', corrupt: 'קובץ פגום', too_large: 'מסמך גדול מאוד', too_slow: 'הקריאה נתקעה', bad_name: 'שם קובץ לא תקין', no_text: 'כמעט בלי טקסט',
-  user_rule: 'חוק תיקייה שמור', user_excluded: 'הוחרג בתור האישור',
-  ai_irrelevant: 'AI: לא רלוונטי למאגר', ai_unsure: 'AI לא הצליח להכריע',
+  temp_or_system: t('System or temporary file'), type_not_selected: t('File type not selected'), empty: t('Empty file'),
+  duplicate: t('Exact duplicate'), link: t('Shortcut'), cloud_only: t('Only in the cloud'),
+  header_mismatch: t('Content does not match the extension'), no_access: t('No permission'), unreadable: t('Cannot be read'),
+  older_version: t('Older version'), draft: t('Draft'), draft_suspect: t('Possible draft'), version_unclear: t('Latest version unclear'),
+  password_protected: t('Password-protected'), scanned_no_text: t('Scanned, no text'), corrupt: t('Damaged file'), too_large: t('Very large document'), too_slow: t('Reading got stuck'), bad_name: t('Invalid file name'), no_text: t('Almost no text'),
+  user_rule: t('Saved folder rule'), user_excluded: t('Excluded in the review queue'),
+  ai_irrelevant: t('AI: not relevant'), ai_unsure: t('AI could not decide'),
 };
 const WHY = {
-  cloud_only: 'הקבצים האלה יושבים ב-OneDrive ולא הורדו למחשב. אישור יוריד אותם בשלב ההעלאה.',
-  header_mismatch: 'הסיומת אומרת דבר אחד והתוכן דבר אחר, למשל קובץ HTML שנשמר בשם pdf.',
-  draft_suspect: 'שם הקובץ מרמז על טיוטה, ואין לידו גרסה סופית.',
-  version_unclear: 'יש כמה גרסאות של אותו מסמך באותה תיקייה.',
-  password_protected: 'אי אפשר לקרוא את התוכן בלי סיסמה, ולכן גם סוכן AI לא יוכל.',
-  scanned_no_text: 'המסמך הוא תמונה סרוקה בלי שכבת טקסט. בלי OCR הוא ריק לסוכנים.',
-  corrupt: 'הקובץ לא נפתח כמו שצריך. ייתכן שהוא שבור.',
-  no_text: 'כמעט אין בקובץ טקסט.',
-  too_large: 'המסמך גדול מ-200MB ולכן לא נפתח כאן. אפשר לאשר אותו להעלאה בלי בדיקת תוכן.',
-  too_slow: 'קריאת המסמך לא הסתיימה תוך דקה ונעצרה, כדי לא לתקוע את הריצה.',
-  ai_unsure: 'שני המודלים לא היו בטוחים מספיק, אז ההחלטה אצלך.',
+  cloud_only: t('These files are in OneDrive and were not downloaded to this computer. Approving them downloads them during the upload.'),
+  header_mismatch: t('The extension says one thing and the content another, for example an HTML file saved as pdf.'),
+  draft_suspect: t('The name suggests a draft, and there is no final version beside it.'),
+  version_unclear: t('There are several versions of the same document in this folder.'),
+  password_protected: t('The content cannot be read without a password, so an AI agent could not read it either.'),
+  scanned_no_text: t('The document is a scanned image with no text layer. Without OCR it is empty for agents.'),
+  corrupt: t('The file did not open properly. It may be broken.'),
+  no_text: t('There is almost no text in the file.'),
+  too_large: t('The document is larger than 200 MB, so it was not opened here. You can approve it for upload without a content check.'),
+  too_slow: t('Reading the document did not finish within a minute and was stopped, so that the run could go on.'),
+  ai_unsure: t('Neither model was sure enough, so the decision is yours.'),
 };
-const STATE = { excluded: 'הוחרג', review: 'לאישור', failed: 'נכשל' };
-const LAYERS = { rules: 'חוקים', scan: 'סריקה', content: 'תוכן וגרסאות', ai: 'AI', user: 'החלטה שלך' };
+const STATE = { excluded: t('Excluded'), review: t('For review'), failed: t('Failed') };
+const LAYERS = { rules: t('Rules'), scan: t('Scan'), content: t('Content and versions'), ai: 'AI', user: t('Your decision') };
 const ACTIVE = ['scanning', 'dedup', 'content', 'ai', 'upload'];
 const KEYS = ['pending', 'excluded', 'review', 'failed'];
 const TINT = { pending: '#0E8A62', excluded: '#7C858F', review: '#B87400', failed: '#CC3D36' };
@@ -109,9 +128,9 @@ STEPS.forEach(([tok], i) => { $(tok).onclick = () => goStep(i + 1); });
 
 function syncSentence() {
   const picked = savedSources.filter((s) => sel.sources.has(s.id));
-  $('tokSrc').textContent = picked.length === 0 ? 'בחירת מקור' : picked.length === 1 ? picked[0].name : `${picked.length} מקורות`;
+  $('tokSrc').textContent = picked.length === 0 ? t('choose a source') : picked.length === 1 ? picked[0].name : t('{n} sources', { n: picked.length });
   const names = Object.keys(cfgTypes).filter((id) => sel.types.has(id)).map((id) => TYPE_LABELS[id] || id);
-  $('tokTypes').textContent = reached < 2 ? '…' : names.length === 0 ? 'בחירת סוגים' : names.length <= 2 ? names.join(' ו-') : `${names[0]}, ${names[1]} ועוד ${names.length - 2}`;
+  $('tokTypes').textContent = reached < 2 ? '…' : names.length === 0 ? t('choose types') : names.length === 1 ? names[0] : t(names.length === 2 ? '{a} and {b}' : '{a}, {b} and {n} more', { a: names[0], b: names[1], n: names.length - 2 });
   $('tokLevel').textContent = reached < 3 ? '…' : LEVEL_LABELS[sel.level];
   $('next1').disabled = picked.length === 0;
   $('next2').disabled = sel.types.size === 0;
@@ -125,10 +144,10 @@ function renderSources(list) {
     const pick = el('button', { class: 'chk', 'aria-pressed': sel.sources.has(s.id) }, el('span', {}, el('strong', {}, s.name), el('small', { class: 'path' }, s.path)));
     pick.disabled = !s.reachable;
     pick.onclick = () => { if (sel.sources.has(s.id)) sel.sources.delete(s.id); else sel.sources.add(s.id); renderSources(savedSources); };
-    const del = el('button', { class: 'del', 'aria-label': 'להסיר את ' + s.name + ' מהרשימה' }, '×');
+    const del = el('button', { class: 'del', 'aria-label': t('Remove {name} from the list', { name: s.name }) }, '×');
     del.onclick = async () => renderSources(await api('/api/sources/' + s.id, { method: 'DELETE' }));
     const row = el('div', { class: 'src' }, pick);
-    if (!s.reachable) row.append(el('span', { class: 'gone' }, 'אין גישה כרגע'));
+    if (!s.reachable) row.append(el('span', { class: 'gone' }, t('Not reachable now')));
     row.append(del);
     return row;
   }));
@@ -157,7 +176,7 @@ function renderSetup(cfg) {
     drives.append(btn);
   }
   if (cfg.has_dialog) {
-    const btn = el('button', { type: 'button', class: 'plain' }, 'לבחור תיקייה');
+    const btn = el('button', { type: 'button', class: 'plain' }, t('Choose a folder'));
     btn.onclick = async () => { const r = await post('/api/pick-folder'); if (r.path) $('srcPath').value = r.path; };
     drives.append(btn);
   }
@@ -232,17 +251,18 @@ function feed(s) {
   drawStage();
 }
 
-const AX = { src: 0.90, m1: 0.68, m2: 0.46, keep: 0.29, drop: 0.17, ask: 0.06 };
+// written for right to left; mirrored for left to right
+const AX = Object.fromEntries(Object.entries({ src: 0.90, m1: 0.68, m2: 0.46, keep: 0.29, drop: 0.17, ask: 0.06 }).map(([k, x]) => [k, RTL ? x : 1 - x]));
 const ATINT = { keep: '#0E8A62', drop: '#7C858F', ask: '#B87400', unsure: '#B87400', none: '#1F3FE0' };
 const smooth = (u) => (u < 0.5 ? 4 * u ** 3 : 1 - ((-2 * u + 2) ** 3) / 2);
-document.querySelectorAll('.lbl').forEach((l) => { l.style.right = ((1 - Number(l.dataset.x)) * 100) + '%'; });
+document.querySelectorAll('.lbl').forEach((l) => { l.style.insetInlineStart = ((1 - Number(l.dataset.x)) * 100) + '%'; });
 
-function drawAi(ctx, W, H, t) {
+function drawAi(ctx, W, H, now) {
   const a = last.ai, base = H - 78, total = Math.max(1, a.total);
   [AX.m1, AX.m2].forEach((x, k) => {
     ctx.strokeStyle = '#E9EDF2'; ctx.lineWidth = 1.5; ctx.globalAlpha = 0.9;
     ctx.beginPath(); ctx.ellipse(x * W, H * 0.4, 16, 52, 0, 0, 6.3); ctx.stroke();
-    ctx.globalAlpha = 0.25; ctx.beginPath(); ctx.ellipse(x * W, H * 0.4, 24 + 4 * Math.sin(t / 400 + k), 62, 0, 0, 6.3); ctx.stroke();
+    ctx.globalAlpha = 0.25; ctx.beginPath(); ctx.ellipse(x * W, H * 0.4, 24 + 4 * Math.sin(now / 400 + k), 62, 0, 0, 6.3); ctx.stroke();
     ctx.globalAlpha = 1;
   });
   const stack = (x, count, tint) => {
@@ -257,14 +277,14 @@ function drawAi(ctx, W, H, t) {
   };
   const tops = { keep: stack(AX.keep, a.keep, ATINT.keep), drop: stack(AX.drop, a.drop, ATINT.drop), ask: stack(AX.ask, a.ask, ATINT.ask) };
   const srcTop = stack(AX.src, a.total - a.done, ATINT.none);
-  if (sorter.aiQueue.length && t - sorter.lastSpawn > 110) {
-    sorter.lastSpawn = t;
-    sorter.aiFlying.push({ ...sorter.aiQueue.shift(), t0: t });
+  if (sorter.aiQueue.length && now - sorter.lastSpawn > 110) {
+    sorter.lastSpawn = now;
+    sorter.aiFlying.push({ ...sorter.aiQueue.shift(), t0: now });
   }
-  sorter.aiFlying = sorter.aiFlying.filter((f) => t - f.t0 < (f.second ? 3400 : 2400));
+  sorter.aiFlying = sorter.aiFlying.filter((f) => now - f.t0 < (f.second ? 3400 : 2400));
   const leg = (p, q, v) => p + (q - p) * smooth(Math.max(0, Math.min(1, v)));
   for (const f of sorter.aiFlying) {
-    const u = (t - f.t0) / (f.second ? 3400 : 2400), laneY = H * f.lane, endX = AX[f.out] * W, endY = tops[f.out] - 12;
+    const u = (now - f.t0) / (f.second ? 3400 : 2400), laneY = H * f.lane, endX = AX[f.out] * W, endY = tops[f.out] - 12;
     let x, y, tint = ATINT.none;
     if (!f.second) {
       if (u < 0.38) { x = leg(AX.src * W, AX.m1 * W, u / 0.38); y = leg(srcTop - 12, laneY, u / 0.38); }
@@ -298,7 +318,7 @@ function drawStage(now) {
     if (!$('run').hidden && !still.matches) sorter.raf = requestAnimationFrame(drawStage);
     return;
   }
-  const trays = [...$('trays').children].map((t) => { const r = t.getBoundingClientRect(); return r.left - box.left + r.width / 2; });
+  const trays = [...$('trays').children].map((x) => { const r = x.getBoundingClientRect(); return r.left - box.left + r.width / 2; });
   const top = {};
 
   // the four stacks: one thin line per sheet, log-scaled so small piles stay visible
@@ -318,14 +338,14 @@ function drawStage(now) {
   });
 
   // sheets in flight
-  const t = now || performance.now();
-  if (sorter.queue.length && t - sorter.lastSpawn > 90) {
-    sorter.lastSpawn = t;
-    sorter.flying.push({ k: sorter.queue.shift(), t0: t, dur: 900 + Math.random() * 500, sx: W / 2 + (Math.random() - 0.5) * 60, rot: (Math.random() - 0.5) * 1.2 });
+  const at = now || performance.now();
+  if (sorter.queue.length && at - sorter.lastSpawn > 90) {
+    sorter.lastSpawn = at;
+    sorter.flying.push({ k: sorter.queue.shift(), t0: at, dur: 900 + Math.random() * 500, sx: W / 2 + (Math.random() - 0.5) * 60, rot: (Math.random() - 0.5) * 1.2 });
   }
-  sorter.flying = sorter.flying.filter((f) => t - f.t0 < f.dur);
+  sorter.flying = sorter.flying.filter((f) => at - f.t0 < f.dur);
   for (const f of sorter.flying) {
-    const u = (t - f.t0) / f.dur, e = u < 0.5 ? 4 * u ** 3 : 1 - ((-2 * u + 2) ** 3) / 2;
+    const u = (at - f.t0) / f.dur, e = u < 0.5 ? 4 * u ** 3 : 1 - ((-2 * u + 2) ** 3) / 2;
     const tx = trays[KEYS.indexOf(f.k)], ty = top[f.k] - 14;
     const x = f.sx + (tx - f.sx) * e, y = -30 + (ty + 30) * u * u;
     ctx.save();
@@ -348,18 +368,18 @@ window.addEventListener('resize', () => { if (!sorter.raf) drawStage(); });
 function renderRun(s) {
   last = s;
   const active = ACTIVE.includes(s.phase);
-  const titles = { scanning: 'סורק את הקבצים', dedup: 'מחפש כפילויות', content: 'בודק תוכן וגרסאות', ai: 'AI מסווג את מה שנשאר', upload: 'מעלה ל-bucket', done: s.delivered ? 'ההעלאה הסתיימה' : s.ai.ran ? 'המיון הסתיים' : 'המיון המקומי הסתיים', stopped: 'הריצה נעצרה', error: 'הריצה נכשלה' };
+  const titles = { scanning: t('Scanning files'), dedup: t('Looking for duplicates'), content: t('Checking content and versions'), ai: t('AI is classifying the rest'), upload: t('Uploading to the bucket'), done: s.delivered ? t('Upload finished') : s.ai.ran ? t('Sorting finished') : t('Local sorting finished'), stopped: t('Run stopped'), error: t('Run failed') };
   $('runTitle').textContent = titles[s.phase] || s.phase;
   $('runRoot').textContent = s.root;
-  const upFail = s.upload.failed && !active ? `${fmt(s.upload.failed)} קבצים לא עלו. הם נשארו ברשימה, ואפשר לנסות שוב. ` : '';
-  $('runError').textContent = s.error || upFail || (s.ai_error ? `סיווג ה-AI נעצר: ${s.ai_error} המיון המקומי נשמר במלואו. אפשר לבדוק את החיבור ב"חיבור ויעד" ולנסות שוב.` : '');
+  const upFail = s.upload.failed && !active ? t('Files not uploaded: {n}. They are still on the list, and you can try again.', { n: s.upload.failed }) : '';
+  $('runError').textContent = s.error || upFail || (s.ai_error ? t('The AI step stopped: {error} The local sorting is fully saved. Check the connection under "Connection and target" and try again.', { error: s.ai_error.replace(/[^.!?]$/, '$&.') }) : '');
   $('stopBtn').hidden = !active;
   $('newBtn').hidden = active;
   $('reviewBtn').hidden = active || s.review === 0;
   if (active) { $('aiBtn').hidden = true; $('aiNote').hidden = true; }
   const toUpload = s.pending - s.upload.done;
   $('uploadBtn').hidden = active || s.review > 0 || aiLeft > 0 || toUpload <= 0 || needsApproval;
-  $('uploadBtn').textContent = s.upload.failed ? `לנסות שוב את מה שלא עלה (${fmt(toUpload)})` : `השלב הבא: העלאה ל-bucket (${fmt(toUpload)})`;
+  $('uploadBtn').textContent = s.upload.failed ? t('Retry the files that failed ({n})', { n: toUpload }) : t('Next: upload to the bucket ({n})', { n: toUpload });
   $('handoffBtn').hidden = active || !s.delivered;
   $('handoffBtn').className = toUpload > 0 ? 'plain' : 'go';
   $('upBar').hidden = !s.upload.ran;
@@ -367,7 +387,7 @@ function renderRun(s) {
   $('aWait').textContent = fmt(s.ai.total - s.ai.done); $('aKeep').textContent = fmt(s.ai.keep);
   $('aDrop').textContent = fmt(s.ai.drop); $('aAsk').textContent = fmt(s.ai.ask);
   $('reviewBtn').className = aiLeft > 0 ? 'plain' : 'go';
-  $('reviewBtn').textContent = aiLeft > 0 ? `לדלג על AI ולעבור לאישור (${fmt(s.review)})` : `השלב הבא: תור האישור (${fmt(s.review)})`;
+  $('reviewBtn').textContent = aiLeft > 0 ? t('Skip AI and go to review ({n})', { n: s.review }) : t('Next: review queue ({n})', { n: s.review });
 
   const afterRules = s.scanned - s.decided_rules;
   const afterContent = afterRules - s.decided_content;
@@ -377,9 +397,9 @@ function renderRun(s) {
   setNum('nAfterContent', afterContent);
   const tokens = s.ai.tokens_in + s.ai.tokens_out;
   setNum('nTokens', tokens);
-  $('tokSub').textContent = s.ai.ran ? `טוקנים, ב-${fmt(s.ai.calls)} קריאות. ${fmt(s.ai.cached)} תשובות מהמטמון` : 'טוקנים של AI עד כאן';
-  if (s.ai.ran) { setNum('nAfterAi', afterContent - s.decided_ai); $('aiSub').textContent = `אחרי סיווג AI. ${fmt(s.ai.second_opinions)} קיבלו חוות דעת שנייה`; }
-  else { $('nAfterAi').textContent = '–'; shown.delete('nAfterAi'); $('aiSub').textContent = 'אחרי סיווג AI'; }
+  $('tokSub').textContent = s.ai.ran ? t('tokens in {calls} calls. Answers from cache: {cached}', { calls: s.ai.calls, cached: s.ai.cached }) : t('AI tokens so far');
+  if (s.ai.ran) { setNum('nAfterAi', afterContent - s.decided_ai); $('aiSub').textContent = t('after AI classification. Second opinions: {n}', { n: s.ai.second_opinions }); }
+  else { $('nAfterAi').textContent = '–'; shown.delete('nAfterAi'); $('aiSub').textContent = t('after AI classification'); }
   setNum('tPending', s.pending);
   setNum('tExcluded', s.excluded);
   setNum('tReview', s.review);
@@ -390,14 +410,14 @@ function renderRun(s) {
   if (s.phase === 'content') live = `${fmt(s.extract_done)} / ${fmt(s.extract_total)}`;
   if (s.phase === 'ai') live = `${fmt(s.ai.done)} / ${fmt(s.ai.total)}`;
   if (s.phase === 'upload') live = `${fmt(s.upload.done)} / ${fmt(s.upload.total)}`;
-  $('progress').textContent = active ? [live, s.current].filter(Boolean).join('  ') : `${s.elapsed} שניות`;
+  $('progress').textContent = active ? [live, s.current].filter(Boolean).join('  ') : t('{n} seconds', { n: String(s.elapsed) });
 
   const sum = s.pending + s.excluded + s.review + s.failed;
   const inv = $('invariant');
   inv.className = 'note num' + (sum === s.scanned ? '' : ' off');
   inv.textContent = sum === s.scanned
-    ? `כל ${fmt(s.scanned)} הקבצים שנסרקו נמצאים באחת מארבע הערימות. אף קובץ לא נעלם בדרך.`
-    : `אי התאמה: נסרקו ${fmt(s.scanned)} אבל בערימות יש ${fmt(sum)}.`;
+    ? t('All {n} scanned files are in one of the four stacks. None was lost on the way.', { n: s.scanned })
+    : t('Mismatch: {n} files scanned, but the stacks hold {sum}.', { n: s.scanned, sum });
 
   $('recent').replaceChildren(...s.recent.map((r) => el('tr', {},
     el('td', {}, r.name), el('td', { class: 'mute' }, LAYERS[r.layer] || ''),
@@ -419,8 +439,8 @@ async function loadAiEstimate() {
   aiLeft = e.files;
   $('aiBtn').hidden = e.files === 0;
   $('aiNote').hidden = e.files === 0;
-  $('aiBtn').textContent = `השלב הבא: סיווג AI (${fmt(e.files)})`;
-  $('aiNote').textContent = `ה-AI עובר קודם על ${fmt(e.files)} קבצים, כולל החשודים כטיוטה, כדי שתור האישור שלך יהיה קצר ככל האפשר. הערכה: כ-${fmt(e.tokens)} טוקנים. נשלח רק תקציר קצר של כל קובץ, לא הקובץ עצמו.`;
+  $('aiBtn').textContent = t('Next: AI classification ({n})', { n: e.files });
+  $('aiNote').textContent = t('The AI goes over {n} files first, including possible drafts, to keep your review queue short. Estimate: about {tokens} tokens. Only a short extract of each file is sent, not the file itself.', { n: e.files, tokens: e.tokens });
   if (last) renderRun(last);
 }
 
@@ -438,7 +458,7 @@ function drawTreeLines() {
     const p = n.querySelector(':scope > .box').getBoundingClientRect();
     kids.querySelectorAll(':scope > .n > .box').forEach((cb) => {
       const c = cb.getBoundingClientRect();
-      const x1 = p.left - box.left, y1 = p.top + p.height / 2 - box.top, x2 = c.right - box.left, y2 = c.top + c.height / 2 - box.top, mid = (x1 + x2) / 2;
+      const x1 = (RTL ? p.left : p.right) - box.left, y1 = p.top + p.height / 2 - box.top, x2 = (RTL ? c.right : c.left) - box.left, y2 = c.top + c.height / 2 - box.top, mid = (x1 + x2) / 2;
       const path = svgEl('path'); path.setAttribute('d', `M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2},${y2}`); svg.append(path);
     });
   });
@@ -447,11 +467,11 @@ window.addEventListener('resize', drawTreeLines);
 
 function nodeEl(n, depth, order) {
   const box = el('button', { class: 'box', type: 'button', 'aria-pressed': editing === n.id }, el('strong', {}, n.name), el('span', { class: 'num' }, fmt(n.count)));
-  if (n.new) box.append(el('small', {}, 'חדש בריצה הזו'));
+  if (n.new) box.append(el('small', {}, t('new in this run')));
   box.style.animationDelay = (depth * 0.25 + order.i++ * 0.03) + 's';
   box.onclick = () => openEditor(n);
   const kids = n.kids.map((k) => nodeEl(k, depth + 1, order));
-  if (n.more) kids.push(el('p', { class: 'mute' }, `ועוד ${fmt(n.more)} ענפים קטנים יותר`));
+  if (n.more) kids.push(el('p', { class: 'mute' }, t('smaller branches: {n} more', { n: n.more })));
   return el('div', { class: 'n' + (kids.length ? '' : ' leaf') }, box, ...(kids.length ? [el('div', { class: 'kids' }, ...kids)] : []));
 }
 
@@ -459,7 +479,7 @@ function renderForest() {
   const f = forestData;
   $('ctx').hidden = f.trees.length === 0;
   const filter = $('srcFilter');
-  filter.replaceChildren(el('span', { class: 'mute' }, 'להציג:'), ...['כל המקורות', ...f.sources].map((name, i) => {
+  filter.replaceChildren(el('span', { class: 'mute' }, t('Show:')), ...[t('All sources'), ...f.sources].map((name, i) => {
     const b = el('button', { type: 'button', 'aria-pressed': (ctxSource === null ? 0 : ctxSource + 1) === i }, name);
     b.onclick = () => { ctxSource = i === 0 ? null : i - 1; loadContext(); };
     return b;
@@ -467,9 +487,9 @@ function renderForest() {
   filter.hidden = f.sources.length < 2;
   $('forestN').textContent = fmt(f.total);
   const order = { i: 0 };
-  $('forest').replaceChildren(svgEl('svg'), ...f.trees.map((t) => nodeEl(t, 0, order)));
+  $('forest').replaceChildren(svgEl('svg'), ...f.trees.map((x) => nodeEl(x, 0, order)));
   $('approve').hidden = !f.needs_approval;
-  $('approveTitle').textContent = `נוספו ${fmt(f.new_count)} ענפים חדשים, ולכן המבנה מחכה לאישור שלך.`;
+  $('approveTitle').textContent = t('New branches: {n}. The structure is waiting for your approval.', { n: f.new_count });
   needsApproval = f.needs_approval;
   if (last) renderRun(last);
   drawTreeLines();
@@ -485,11 +505,11 @@ function openEditor(n) {
   editing = n.id;
   $('nodeEdit').hidden = false;
   $('neError').textContent = '';
-  $('neTitle').textContent = 'עריכת הענף: ' + n.name;
+  $('neTitle').textContent = t('Edit branch: {name}', { name: n.name });
   $('neName').value = n.name;
   const fixed = n.id === 'general' || n.id === 'unclassified';
   const others = forestData.nodes.filter((x) => x.id !== n.id && x.id !== 'general');
-  $('neMove').replaceChildren(el('option', { value: '' }, 'שורש (בלי הורה)'), ...others.map((x) => el('option', { value: x.id }, x.name)));
+  $('neMove').replaceChildren(el('option', { value: '' }, t('Root (no parent)')), ...others.map((x) => el('option', { value: x.id }, x.name)));
   $('neMerge').replaceChildren(...forestData.nodes.filter((x) => x.id !== n.id).map((x) => el('option', { value: x.id }, x.name)));
   $('neMoveBtn').disabled = $('neMergeBtn').disabled = fixed;
   document.querySelectorAll('#forest .box').forEach((b) => b.setAttribute('aria-pressed', 'false'));
@@ -513,24 +533,24 @@ $('approveBtn').onclick = () => structure({ op: 'approve' });
 async function openHandoff() {
   const h = await api('/api/run/handoff');
   $('hBucket').textContent = h.bucket;
-  $('hWarn').textContent = h.failed ? `${fmt(h.failed)} קבצים לא עלו ולכן אינם ב-manifest. אפשר לחזור למיון ולנסות שוב.` : '';
+  $('hWarn').textContent = h.failed ? t('Files not uploaded: {n}. They are not in the manifest. Go back to sorting to try again.', { n: h.failed }) : '';
   const tile = (n, text) => el('div', {}, el('strong', { class: 'num' }, fmt(n)), el('span', {}, text));
-  $('hSum').replaceChildren(tile(h.documents, 'קבצים ב-bucket'), tile(h.collections.length, `נושאים ב-${fmt(h.forest.length)} עצים`),
-    tile(h.needs_ocr, 'מסומנים "דורש OCR"'), tile(h.sources.filter((x) => x.count).length, 'מקורות'));
+  $('hSum').replaceChildren(tile(h.documents, t('files in the bucket')), tile(h.collections.length, t('topics in {n} trees', { n: h.forest.length })),
+    tile(h.needs_ocr, t('marked "needs OCR"')), tile(h.sources.filter((x) => x.count).length, t('sources')));
   const item = (n) => el('li', {}, el('div', {}, el('b', {}, n.name, ...(n.kids.length || n === n.root ? [el('code', {}, n.id)] : [])), el('span', { class: 'num' }, fmt(n.count))),
     ...(n.kids.length ? [el('ul', {}, ...n.kids.map(item))] : []));
   $('hColls').replaceChildren(...h.forest.map((r) => { r.root = r; return item(r); }));
   const pad = (a, b) => a + ' '.repeat(Math.max(2, 34 - a.length)) + b;
   $('hLayout').textContent = [h.bucket, '  raw/', ...h.sources.filter((x) => x.count).map((x) => pad(`    ${x.id}/`, `${fmt(x.count)}  ${x.name}`)),
-    '  manifest/', `    run_id=${h.run_id}/`, pad('      documents.jsonl', `${fmt(h.documents)} rows`),
+    '  manifest/', `    run_id=${h.run_id}/`, pad('      documents-*.jsonl', `${fmt(h.documents)} rows`),
     pad('      collections.jsonl', `${fmt(h.collections.length)} rows`)].join('\n');
   $('hSql').replaceChildren(...h.sql.map((q, i) => {
     const pre = el('pre', {}, q.sql);
-    const btn = el('button', {}, 'להעתיק');
+    const btn = el('button', {}, t('Copy'));
     btn.onclick = async () => {
-      try { await navigator.clipboard.writeText(q.sql); btn.textContent = 'הועתק'; }
-      catch (e) { const r = document.createRange(); r.selectNodeContents(pre); getSelection().removeAllRanges(); getSelection().addRange(r); btn.textContent = 'סומן, Ctrl+C'; }
-      setTimeout(() => { btn.textContent = 'להעתיק'; }, 1800);
+      try { await navigator.clipboard.writeText(q.sql); btn.textContent = t('Copied'); }
+      catch (e) { const r = document.createRange(); r.selectNodeContents(pre); getSelection().removeAllRanges(); getSelection().addRange(r); btn.textContent = t('Selected, press Ctrl+C'); }
+      setTimeout(() => { btn.textContent = t('Copy'); }, 1800);
     };
     return el('div', { class: 'qstep' }, el('header', {}, el('h3', {}, `${i + 1}. ${q.title}`), btn), el('p', { class: 'mute' }, q.why), pre);
   }));
@@ -585,7 +605,7 @@ $('handoffBack').onclick = () => show('run');
 $('stopBtn').onclick = () => post('/api/run/stop');
 $('newBtn').onclick = () => show('setup');
 $('exportBtn').onclick = async () => {
-  try { $('exportMsg').textContent = 'הדוח נשמר: ' + (await post('/api/run/export')).path; } catch (e) { $('runError').textContent = e.message; }
+  try { $('exportMsg').textContent = t('Report saved: {path}', await post('/api/run/export')); } catch (e) { $('runError').textContent = e.message; }
 };
 
 /* ---------- review ---------- */
@@ -629,15 +649,15 @@ async function openGroup() {
   renderGroups();
   if (!last.review) { showDetail(null); return; }
   const count = (last.reasons.find((r) => r.state === 'review' && r.reason === rev.reason) || {}).count || 0;
-  $('groupTitle').textContent = `${REASONS[rev.reason] || rev.reason}, ${fmt(count)} קבצים`;
+  $('groupTitle').textContent = `${REASONS[rev.reason] || rev.reason} (${fmt(count)})`;
   $('groupWhy').textContent = WHY[rev.reason] || '';
   rev.files = await api('/api/run/review?reason=' + encodeURIComponent(rev.reason));
   rev.picked.clear();
-  $('revNote').textContent = rev.files.length < count ? `מוצגים ${fmt(rev.files.length)} הראשונים מתוך ${fmt(count)}.` : '';
+  $('revNote').textContent = rev.files.length < count ? t('Showing the first {shown} of {n}.', { shown: rev.files.length, n: count }) : '';
   $('revRows').replaceChildren(...rev.files.map((f) => {
-    const box = el('input', { type: 'checkbox', 'aria-label': 'לסמן את ' + f.name });
+    const box = el('input', { type: 'checkbox', 'aria-label': t('Select {name}', { name: f.name }) });
     box.onclick = (ev) => { ev.stopPropagation(); if (box.checked) rev.picked.add(f.id); else rev.picked.delete(f.id); syncPicked(); };
-    const date = f.mtime ? new Date(f.mtime * 1000).toLocaleDateString('he-IL') : '';
+    const date = f.mtime ? new Date(f.mtime * 1000).toLocaleDateString((LANG === 'en' ? 'en-GB' : LANG) + '-u-nu-latn', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
     const tr = el('tr', { 'data-id': f.id }, el('td', {}, box), el('td', {}, f.name), el('td', { class: 'path mute' }, f.folder), el('td', { class: 'num' }, date));
     tr.onclick = () => showDetail(f);
     return tr;
@@ -681,9 +701,10 @@ document.addEventListener('keydown', (ev) => {
   if ($('review').hidden || !rev.current || ev.ctrlKey || ev.altKey || ev.metaKey) return;
   if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
   const i = rev.files.indexOf(rev.current);
-  const key = ev.key.toLowerCase();
-  if (key === 'a' || key === 'ש') $('dOk').click();
-  else if (key === 'x' || key === 'ס') $('dEx').click();
+  const typed = ev.key.toLowerCase();
+  const key = /^[a-z]$/.test(typed) ? typed : ev.code.replace('Key', '').toLowerCase();    // the same keys work on a non-Latin layout
+  if (key === 'a') $('dOk').click();
+  else if (key === 'x') $('dEx').click();
   else if (ev.key === 'ArrowDown' && rev.files[i + 1]) showDetail(rev.files[i + 1]);
   else if (ev.key === 'ArrowUp' && rev.files[i - 1]) showDetail(rev.files[i - 1]);
   else return;
@@ -692,7 +713,7 @@ document.addEventListener('keydown', (ev) => {
 
 /* ---------- settings ---------- */
 const SET = { project: 'setProject', location: 'setLocation', bucket: 'setBucket', bq_dataset: 'setDataset', split_ratio: 'setSplitRatio', split_min: 'setSplitMin',
-  base_url: 'setBase', claude_location: 'setClaudeLoc', scan_workers: 'setScanW', extract_workers: 'setExtractW', ai_workers: 'setAiW', upload_workers: 'setUploadW' };
+  base_url: 'setBase', content_language: 'setTopicLang', claude_location: 'setClaudeLoc', scan_workers: 'setScanW', extract_workers: 'setExtractW', ai_workers: 'setAiW', upload_workers: 'setUploadW' };
 const pick = { fast: { provider: 'vertex', model: '' }, strong: { provider: 'vertex', model: '' } };
 let provs = [], modelList = { groups: [], for: '' }, claudeOn = 0, showOff = false;
 const prov = (id) => provs.find((p) => p.id === id) || { name: id, family: 'custom' };
@@ -723,20 +744,20 @@ function fillSettings(cfg) {
 
 function radio(which, provider, m) {
   const on = pick[which].provider === provider && pick[which].model === m.id;
-  const r = el('input', { type: 'radio', name: 'pick-' + which, 'aria-label': (which === 'fast' ? 'סיווג ראשון: ' : 'חוות דעת שנייה: ') + m.id });
+  const r = el('input', { type: 'radio', name: 'pick-' + which, 'aria-label': t(which === 'fast' ? 'First pass' : 'Second opinion') + ': ' + m.id });
   r.checked = on;
   r.disabled = !m.ok && !on;
-  r.onchange = () => { Object.assign(pick[which], { provider, model: m.id }); $('setMsg').textContent = 'הבחירה עוד לא נשמרה.'; };
+  r.onchange = () => { Object.assign(pick[which], { provider, model: m.id }); $('setMsg').textContent = t('The choice is not saved yet.'); };
   return el('td', { class: 'pick' }, r);
 }
 function renderModels() {
-  const t = $('modelTable');
-  t.querySelectorAll('tbody').forEach((b) => b.remove());
+  const table = $('modelTable');
+  table.querySelectorAll('tbody').forEach((b) => b.remove());
   let off = 0, on = 0;
   modelList.groups.forEach((g) => {
     const p = prov(g.provider), body = el('tbody', {});
     body.append(el('tr', { class: 'grp' }, el('th', { colspan: '4', scope: 'rowgroup' }, mark(g.provider), p.name,
-      p.in_project ? '' : el('span', { class: 'out' }, 'הטקסט יוצא מהפרויקט שלך אל הספק'))));
+      p.in_project ? '' : el('span', { class: 'out' }, t('the text leaves your project and goes to the provider')))));
     if (g.error) body.append(el('tr', {}, el('td', { colspan: '4', class: 's-no' }, g.error)));
     g.models.forEach((m) => {
       const chosen = ['fast', 'strong'].some((w) => pick[w].provider === g.provider && pick[w].model === m.id);
@@ -744,25 +765,25 @@ function renderModels() {
       if (!m.ok && !showOff && !chosen) return;
       body.append(el('tr', { class: m.ok ? '' : 'off' }, el('td', { class: 'name' }, mark(g.provider), el('span', { class: 'path' }, m.id)),
         radio('fast', g.provider, m), radio('strong', g.provider, m),
-        el('td', { class: m.ok ? 's-ok' : 's-no', title: m.note }, m.ok ? 'זמין' : 'לא זמין', !m.ok && showOff ? el('span', { class: 'why path' }, m.note) : '')));
+        el('td', { class: m.ok ? 's-ok' : 's-no', title: m.note }, m.ok ? t('available') : t('not available'), !m.ok && showOff ? el('span', { class: 'why path' }, m.note) : '')));
     });
-    t.append(body);
+    table.append(body);
   });
-  t.hidden = !modelList.groups.length;
+  table.hidden = !modelList.groups.length;
   $('showOff').hidden = !off;
-  $('showOff').textContent = showOff ? 'להסתיר את הלא זמינים' : `להציג גם ${off} שלא זמינים בפרויקט ובאזור`;
+  $('showOff').textContent = showOff ? t('Hide unavailable models') : t('Also show {n} that are unavailable in this project and region', { n: off });
   return on;
 }
 $('showOff').onclick = () => { showOff = !showOff; renderModels(); };
 
 async function loadModels() {
-  if (!$('setProject').value.trim() || !$('setLocation').value.trim()) { $('modelsMsg').textContent = 'ממלאים Project ID ואזור, ואז אפשר למשוך את הרשימה.'; return; }
+  if (!$('setProject').value.trim() || !$('setLocation').value.trim()) { $('modelsMsg').textContent = t('Fill in the Project ID and region to fetch the list.'); return; }
   $('loadModels').disabled = true;
-  $('modelsMsg').textContent = 'מושך את הרשימה ובודק כל מודל מול הפרויקט והאזור.';
+  $('modelsMsg').textContent = t('Fetching the list and testing each model in your project and region.');
   try {
     modelList = await post('/api/models', readSettings());
     const n = renderModels();
-    $('modelsMsg').textContent = n ? `${n} מודלים זמינים. בוחרים אחד לכל שלב ושומרים.` : 'לא נמצא מודל זמין. הפירוט בטבלה.';
+    $('modelsMsg').textContent = n ? t('Available models: {n}. Choose one for each stage and save.', { n }) : t('No available model was found. See the table for details.');
   } catch (e) { $('modelsMsg').textContent = e.message; }
   $('loadModels').disabled = false;
 }
@@ -773,7 +794,7 @@ function syncProvider() {
   const active = claude ? !!claudeOn : custom ? !!$('setBase').value : !!p.key;
   $('keyField').hidden = claude; $('baseField').hidden = !custom; $('claudeField').hidden = !claude;
   $('dropProvider').hidden = !active || p.key === 'env';
-  $('keyMsg').textContent = p.key === 'env' ? `המפתח נלקח ממשתנה הסביבה ${p.env}.` : p.key === 'saved' ? 'יש מפתח שמור.' : '';
+  $('keyMsg').textContent = p.key === 'env' ? t('The key comes from the environment variable {env}.', { env: p.env }) : p.key === 'saved' ? t('A key is saved.') : '';
   $('keyValue').value = '';
 }
 $('keyProvider').onchange = syncProvider;
@@ -784,7 +805,7 @@ async function setProvider(add) {
     else {
       const key = $('keyValue').value.trim();
       if (p.id === 'custom' && !add) $('setBase').value = '';
-      if (add && p.auth === 'key' && !key && !p.key) { $('keyMsg').textContent = 'חסר מפתח.'; return; }
+      if (add && p.auth === 'key' && !key && !p.key) { $('keyMsg').textContent = t('The key is missing.'); return; }
       if (key || !add) provs = await post('/api/keys', { provider: p.id, key: add ? key : '' });
     }
     syncProvider();
@@ -794,34 +815,59 @@ async function setProvider(add) {
 $('addProvider').onclick = () => setProvider(true);
 $('dropProvider').onclick = () => setProvider(false);
 
-$('settingsBtn').onclick = async () => {
+async function openSettings() {
   $('setMsg').textContent = ''; $('setError').textContent = ''; $('checkOut').hidden = true; $('modelsMsg').textContent = '';
   const cfg = await api('/api/settings');
   modelList = await api('/api/models');
   fillSettings(cfg); renderModels(); syncProvider(); show('settings');
   if (cfg.project && cfg.location && modelList.for !== `${cfg.project}/${cfg.location}`) loadModels();
-};
+}
+$('settingsBtn').onclick = openSettings;
 $('settingsBack').onclick = () => { show(lastView); if (lastView === 'run' && last && !ACTIVE.includes(last.phase)) loadAiEstimate(); };
 $('saveSettings').onclick = async () => {
   $('setError').textContent = '';
-  try { fillSettings(await post('/api/settings', readSettings())); $('setMsg').textContent = 'נשמר.'; } catch (e) { $('setError').textContent = e.message; }
+  try { fillSettings(await post('/api/settings', readSettings())); $('setMsg').textContent = t('Saved.'); } catch (e) { $('setError').textContent = e.message; }
 };
 $('checkAi').onclick = async () => {
-  $('setError').textContent = ''; $('setMsg').textContent = 'בודק, זה לוקח כמה שניות.'; $('checkOut').hidden = true;
+  $('setError').textContent = ''; $('setMsg').textContent = t('Testing, this takes a few seconds.'); $('checkOut').hidden = true;
   try {
     const r = await post('/api/ai/check', readSettings());
     fillSettings(r.settings);
-    $('setMsg').textContent = 'נשמר.';
+    $('setMsg').textContent = t('Saved.');
     $('checkOut').replaceChildren(...r.stages.map((x) => el('li', {}, mark(x.provider), el('span', { class: 'path' }, x.model || '–'),
-      el('span', { class: x.ok ? 's-ok' : 's-no' }, (x.stage === 'fast' ? 'סיווג ראשון: ' : 'חוות דעת שנייה: ') + (x.ok ? 'עונה' : x.error)))));
+      el('span', { class: x.ok ? 's-ok' : 's-no' }, t(x.stage === 'fast' ? 'First pass' : 'Second opinion') + ': ' + (x.ok ? t('answers') : x.error)))));
     $('checkOut').hidden = false;
   } catch (e) { $('setMsg').textContent = ''; $('setError').textContent = e.message; }
 };
 
+/* ---------- language ---------- */
+$('langSel').replaceChildren(...I18N.languages.map((l) => el('option', { value: l.id, lang: l.id }, l.name)));
+$('langSel').value = LANG;
+$('setTopicLang').replaceChildren(el('option', { value: '' }, t('Same as the interface')), ...I18N.languages.map((l) => el('option', { value: l.id }, l.name)));
+$('langSel').onchange = async () => {
+  await post('/api/language', { language: $('langSel').value });
+  const open = !$('settings').hidden;       // keep what was chosen or typed and not saved yet
+  sessionStorage.setItem('keep', JSON.stringify({ types: [...sel.types], level: sel.level, sources: [...sel.sources], reached, setup: lastView === 'setup', settings: open ? readSettings() : null }));
+  location.reload();
+};
+async function restore() {
+  let kept = null;
+  try { kept = JSON.parse(sessionStorage.getItem('keep')); sessionStorage.removeItem('keep'); } catch (e) { /* nothing kept */ }
+  const run = await api('/api/run').catch(() => null);
+  if (run && !(kept && kept.setup)) {
+    show('run');
+    if (renderRun(run)) timer = setInterval(poll, 600); else await poll();
+  }
+  if (!kept) return;
+  sel.types = new Set(kept.types); sel.level = kept.level; sel.sources = new Set(kept.sources);
+  renderSources(await api('/api/sources')); syncTypes(); syncLevel(); goStep(kept.reached);
+  if (kept.settings) { await openSettings(); fillSettings(kept.settings); renderModels(); syncProvider(); }
+}
+
 /* ---------- continue the last run ---------- */
 api('/api/last-run').then(({ run }) => {
   if (!run || run.delivered) return;
-  $('lastRunText').textContent = `יש ריצה שלא הושלמה: ${fmt(run.scanned)} קבצים מ-${run.roots.join(', ')}. ${fmt(run.review)} לאישור, ${fmt(run.uploaded)} הועלו.`;
+  $('lastRunText').textContent = t('An unfinished run: {n} files from {roots}. For review: {review}. Uploaded: {uploaded}.', { n: run.scanned, roots: run.roots.join(', '), review: run.review, uploaded: run.uploaded });
   $('lastRun').hidden = false;
 }).catch(() => {});
 $('resumeBtn').onclick = async () => {
@@ -834,7 +880,9 @@ document.querySelectorAll('a[data-link]').forEach((a) => {
 
 api('/api/providers').then(async (list) => {
   provs = list;
-  $('keyProvider').replaceChildren(...provs.filter((p) => p.id !== 'vertex').map((p) => el('option', { value: p.id }, p.name)));
+  $('keyProvider').replaceChildren(...provs.filter((p) => p.id !== 'vertex').map((p) => el('option', { value: p.id }, t(p.name))));
   fillSettings(await api('/api/settings'));
+  await setupReady;
+  await restore();
 }).catch(() => {});
-api('/api/config').then(renderSetup).catch((e) => { $('setupError').textContent = e.message; });
+const setupReady = api('/api/config').then(renderSetup).catch((e) => { $('setupError').textContent = e.message; });

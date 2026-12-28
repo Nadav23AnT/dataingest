@@ -42,7 +42,7 @@
   <a href="docs/demo.mp4">Watch the full demo video (MP4)</a>
 </p>
 
-> **Status: early release (0.2.0).** The whole flow is covered by automated tests and has been run end to end against a simulated model and simulated storage. It has **not** yet been validated against live AI providers, Cloud Storage and BigQuery. Treat the first real run as a pilot: start with a small folder. The interface is in Hebrew (right to left).
+> **Status: early release (0.3.0).** The whole flow is covered by automated tests and has been run end to end against a simulated model and simulated storage. It has **not** yet been validated against live AI providers, Cloud Storage and BigQuery. Treat the first real run as a pilot: start with a small folder.
 
 <h2 align="center">Contents</h2>
 
@@ -54,6 +54,7 @@
 - [Google Cloud setup](#google-cloud-setup)
 - [Models and providers](#models-and-providers)
 - [Built for millions of files](#built-for-millions-of-files)
+- [Languages](#languages)
 - [What ends up in the bucket](#what-ends-up-in-the-bucket)
 - [BigQuery](#bigquery)
 - [Settings](#settings)
@@ -201,13 +202,13 @@ The identity needs:
 | Cloud Storage | `roles/storage.objectAdmin` on the target bucket | upload and manifest |
 | BigQuery | whatever your team uses to run SQL | you run the queries yourself |
 
-Then open **Connection and target** (חיבור ויעד) in the app and fill in the project, region and bucket.
+Then open **Connection and target** in the app and fill in the project, region and bucket.
 
 Behind an SSL-inspecting proxy, DataIngest uses the operating system's certificate store.
 
 <h2 align="center">Models and providers</h2>
 
-Gemini on Vertex AI is the default. Press **Fetch available models** (למשוך את המודלים הזמינים) and DataIngest reads the Vertex AI model catalog, then sends one tiny call to each text model to see which ones really answer in your project and region. You pick one model per stage from that list:
+Gemini on Vertex AI is the default. Press **Fetch available models** and DataIngest reads the Vertex AI model catalog, then sends one tiny call to each text model to see which ones really answer in your project and region. You pick one model per stage from that list:
 
 - **First pass** sees every undecided file. Choose a cheap one.
 - **Second opinion** sees only what the first could not decide, and builds the topic forest.
@@ -247,6 +248,16 @@ Measured with one million small text files on a local disk, on a machine with tw
 | Upload and manifest, DataIngest's own work (simulated storage) | 1 min 40 s | 99 MB |
 
 The run database took about 1 GB. Real runs take longer: PDF and Office files are heavier to read, network shares are slower than a local disk, and the AI and upload steps move at the pace of your quota and your line.
+
+<h2 align="center">Languages</h2>
+
+The app opens in English. The selector at the top switches it to **Hebrew, Arabic, Russian or Spanish**, and the layout follows the writing direction. The choice is remembered.
+
+![The setup screen in Hebrew, right to left](docs/images/hebrew.png)
+
+The language of the topic names, document types and reasons written by the AI is a separate setting, **Language for topics and summaries**, because those texts also go into the BigQuery tables. By default it follows the interface.
+
+A language is one JSON file in `app/static/locales/`. Adding a file adds the language to the selector, and a text that is not translated yet is shown in English. The Arabic, Russian and Spanish translations have not been reviewed by native speakers, so corrections are very welcome.
 
 <h2 align="center">What ends up in the bucket</h2>
 
@@ -334,6 +345,8 @@ Settings are saved per user (`%LOCALAPPDATA%\drive-ingest-tool` on Windows, `~/.
 | `extract_workers` | `0` | Processes that read documents. `0` means one per CPU core, up to 8 |
 | `ai_workers` | `8` | AI calls in flight |
 | `upload_workers` | `16` | Files uploading at once |
+| `language` | `en` | Interface language |
+| `content_language` | empty | Language of topics and reasons written by the AI. Empty means the interface language |
 | `split_ratio` | `0.02` | A branch splits when it holds more than this share of the run... |
 | `split_min` | `200` | ...and at least this many documents |
 | `max_depth` | `4` | Deepest level of the forest |
@@ -355,7 +368,8 @@ You are responsible for having the right to process the files you point it at.
 - No OCR. Scanned files are flagged (`needs_ocr`) for processing in the cloud.
 - Legacy Office formats (`.doc`, `.xls`, `.ppt`) and `.msg` pass through without a content check.
 - A run can be continued once its sorting has finished. A sort that was cut off starts again.
-- The interface is Hebrew only.
+- Plain-text files that are not UTF-8 or UTF-16 are read as Hebrew (Windows-1255), so older files in other encodings may be misread.
+- Drafts and versions are recognized by English and Hebrew file names only.
 - Binaries are not code-signed.
 
 <h2 align="center">Contributing</h2>
@@ -372,7 +386,7 @@ Good places to start:
 | **More sources** | Anything that is not a folder | SharePoint and OneDrive, Google Drive, existing buckets, Confluence, databases |
 | **OCR** | Text for scanned files after upload | Document AI, or Tesseract locally |
 | **Where it runs** | Headless use and more systems | Docker image, command-line mode, Kubernetes job, signed macOS app |
-| **Languages** | English interface and left-to-right layout | `app/static/` |
+| **Languages** | Corrections and new languages, draft and version words in more languages | `app/static/locales/`, `app/versions.py` |
 | **Very large runs** | Decide whole folders from a sample, provider batch APIs | `app/ai.py`, `app/scanner.py` |
 
 <h2 align="center">Development</h2>
@@ -394,12 +408,13 @@ Good places to start:
 | `app/export.py` | Manifest rows and BigQuery SQL |
 | `app/upload.py` | Cloud Storage upload |
 | `app/server.py`, `app/main.py` | Local API and the desktop window |
+| `app/i18n.py`, `app/static/locales/` | Interface languages |
 | `app/static/` | The interface (plain HTML, CSS and JavaScript, no build step) |
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 <h2 align="center">License</h2>
 
-[MIT](LICENSE). The bundled IBM Plex Sans Hebrew font is under the [SIL Open Font License](app/static/fonts/OFL-IBMPlexSansHebrew.txt).
+[MIT](LICENSE). The bundled IBM Plex Sans fonts are under the [SIL Open Font License](app/static/fonts/OFL-IBMPlexSansHebrew.txt).
 
 Built by Nadav Chen. [LinkedIn](https://www.linkedin.com/in/nadavchen97) · [GitHub](https://github.com/Nadav23AnT)

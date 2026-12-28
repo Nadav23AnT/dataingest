@@ -7,11 +7,23 @@ import json
 import re
 from collections import Counter
 
-GENERAL = {"id": "general", "parent_id": None, "name": "כללי", "description": "מסמכים שהנושא שלהם לא שויך לענף מוגדר."}
-UNCLASSIFIED = {"id": "unclassified", "parent_id": None, "name": "לא סווג", "description": "מסמכים שעלו בלי סיווג AI."}
+from .i18n import t
+
+GENERAL = {"id": "general", "parent_id": None, "name": "General", "description": "Documents whose topic was not placed in a specific branch."}
+UNCLASSIFIED = {"id": "unclassified", "parent_id": None, "name": "Not classified", "description": "Documents uploaded without AI classification."}
 FIXED = {GENERAL["id"], UNCLASSIFIED["id"]}
 SLUG = re.compile(r"^[a-z][a-z0-9_]{1,40}$")
 MAX_ROOTS_WITHOUT_AI = 12
+
+
+def label(node) -> str:
+    """The two built-in branches follow the interface language, the rest keep their own name."""
+    return t(node["name"]) if node["id"] in FIXED else node["name"]
+
+
+def about(node) -> str:
+    text = node.get("description", "")
+    return t(text) if node["id"] in FIXED else text
 
 
 def norm(label) -> str:
@@ -180,7 +192,7 @@ def split_pass(tax, pair_counts: dict, propose_split, ratio=0.02, min_docs=200, 
 def rename(tax, nid, name, description=None):
     node = by_id(tax).get(nid)
     if not node or not str(name).strip():
-        raise ValueError("צומת לא קיים או שם ריק")
+        raise ValueError(t("The branch does not exist, or the name is empty."))
     node["name"] = str(name).strip()
     if description is not None:
         node["description"] = str(description).strip()
@@ -189,18 +201,18 @@ def rename(tax, nid, name, description=None):
 def move(tax, nid, parent_id):
     nodes = by_id(tax)
     if nid not in nodes or nid in FIXED or (parent_id is not None and parent_id not in nodes) or parent_id in FIXED:
-        raise ValueError("אי אפשר להזיז לשם")
+        raise ValueError(t("A branch cannot be moved there."))
     if parent_id is not None and nid in path_ids(tax, parent_id):
-        raise ValueError("אי אפשר להזיז ענף אל תוך עצמו")
+        raise ValueError(t("A branch cannot be moved into itself."))
     nodes[nid]["parent_id"] = parent_id
 
 
 def merge(tax, nid, into):
     nodes = by_id(tax)
     if nid not in nodes or into not in nodes or nid == into or nid in FIXED:
-        raise ValueError("אי אפשר למזג")
+        raise ValueError(t("These branches cannot be merged."))
     if nid in path_ids(tax, into):
-        raise ValueError("אי אפשר למזג ענף אל תוך צאצא שלו")
+        raise ValueError(t("A branch cannot be merged into one below it."))
     for n in tax["nodes"]:
         if n["parent_id"] == nid:
             n["parent_id"] = into
