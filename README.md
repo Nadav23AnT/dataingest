@@ -1,21 +1,43 @@
-# DataIngest
+<p align="center">
+  <img src="docs/images/banner.png" alt="DataIngest: from a messy file share to a clean knowledge base for AI agents" width="100%">
+</p>
 
-**Turn a messy file share into a clean, queryable knowledge base for AI agents.**
+<h1 align="center">DataIngest</h1>
 
-DataIngest scans drives and network shares, filters out the junk locally, uses AI only on the files that rules cannot decide, organizes what is left into a topic forest, uploads it to Google Cloud Storage, and hands you the BigQuery SQL to query it.
+<p align="center">
+  <strong>Turn a messy file share into a clean, queryable knowledge base for AI agents.</strong>
+</p>
 
-[![build](https://github.com/Nadav23AnT/dataingest/actions/workflows/build.yml/badge.svg)](https://github.com/Nadav23AnT/dataingest/actions/workflows/build.yml)
-[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
-![platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-lightgrey)
+<p align="center">
+  DataIngest scans drives and network shares, filters out the junk locally, uses AI only on the files that rules cannot decide,<br>
+  organizes what is left into a topic forest, uploads it to Google Cloud Storage, and hands you the BigQuery SQL to query it.
+</p>
 
-![DataIngest demo](docs/demo.gif)
+<p align="center">
+  <a href="https://github.com/Nadav23AnT/dataingest/actions/workflows/build.yml"><img src="https://github.com/Nadav23AnT/dataingest/actions/workflows/build.yml/badge.svg" alt="build"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="license: MIT"></a>
+  <img src="https://img.shields.io/badge/python-3.11%2B-blue" alt="python 3.11+">
+  <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-lightgrey" alt="platforms">
+</p>
 
-[Watch the full demo video (MP4)](docs/demo.mp4)
+<p align="center">
+  <a href="https://github.com/Nadav23AnT/dataingest/releases/latest">Download</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#google-cloud-setup">Google Cloud setup</a> ·
+  <a href="#bigquery">BigQuery</a>
+</p>
+
+<p align="center">
+  <img src="docs/demo.gif" alt="DataIngest demo" width="100%">
+</p>
+
+<p align="center">
+  <a href="docs/demo.mp4">Watch the full demo video (MP4)</a>
+</p>
 
 > **Status: early release (0.1.0).** The whole flow is covered by automated tests and has been run end to end against a simulated model and simulated storage. It has **not** yet been validated against live Vertex AI, Cloud Storage and BigQuery. Treat the first real run as a pilot: start with a small folder. The interface is in Hebrew (right to left).
 
-## Contents
+<h2 align="center">Contents</h2>
 
 - [Why](#why)
 - [How it works](#how-it-works)
@@ -31,13 +53,13 @@ DataIngest scans drives and network shares, filters out the junk locally, uses A
 - [Development](#development)
 - [License](#license)
 
-## Why
+<h2 align="center">Why</h2>
 
 Shared drives are full of duplicates, old versions, drafts, temp files and broken scans. Feeding all of it to AI agents makes them slower, more expensive and less accurate. Sending every file to a model to decide what is worth keeping is expensive too.
 
 DataIngest is built around one idea: **decide as much as possible for free, and spend tokens only where they change the answer.**
 
-## How it works
+<h2 align="center">How it works</h2>
 
 ```mermaid
 flowchart LR
@@ -65,7 +87,7 @@ flowchart LR
 
 **Nothing falls through.** At every moment, the number of scanned files equals kept + excluded + waiting for you + failed, and the screen shows it.
 
-## Screenshots
+<h2 align="center">Screenshots</h2>
 
 | Setup: what each filtering level does | Sorting, with no tokens spent |
 |---|---|
@@ -79,7 +101,7 @@ flowchart LR
 |---|
 | ![Handoff](docs/images/handoff.png) |
 
-## Install
+<h2 align="center">Install</h2>
 
 ### Download
 
@@ -135,7 +157,7 @@ For a native window on Linux, install a toolkit for [pywebview](https://pywebvie
 ./build.sh           # Linux    ->  dist/DataIngest
 ```
 
-## Quick start
+<h2 align="center">Quick start</h2>
 
 1. **Add sources.** A folder, a mapped drive or a UNC path such as `\\server\share`. Sources are saved, and one run can cover several.
 2. **Choose file types and a filtering level.** The table on screen shows what each level drops by itself, what it asks you about and what it keeps.
@@ -147,7 +169,7 @@ For a native window on Linux, install a toolkit for [pywebview](https://pywebvie
 
 Steps 4 to 7 need Google Cloud. Steps 1 to 3 do not.
 
-## Google Cloud setup
+<h2 align="center">Google Cloud setup</h2>
 
 DataIngest uses [Application Default Credentials](https://cloud.google.com/docs/authentication/provide-credentials-adc). There is no API key to paste and nothing secret inside the binary.
 
@@ -171,7 +193,7 @@ Model availability differs by region, and model names change over time. The defa
 
 Behind an SSL-inspecting proxy, DataIngest uses the operating system's certificate store.
 
-## What ends up in the bucket
+<h2 align="center">What ends up in the bucket</h2>
 
 ```
 gs://your-bucket/prefix/
@@ -185,7 +207,7 @@ gs://your-bucket/prefix/
 
 Files are laid out by source, not by topic. Topics live in the tables, so reorganizing the forest never moves a file, and a re-run writes to the same object names instead of duplicating.
 
-## BigQuery
+<h2 align="center">BigQuery</h2>
 
 The handoff screen generates the SQL from a fixed template and the run's data. It is not written by a model.
 
@@ -242,7 +264,7 @@ WHERE 'procurement_tenders' IN UNNEST(c.path_ids);
 
 </details>
 
-## Settings
+<h2 align="center">Settings</h2>
 
 Settings are saved per user (`%LOCALAPPDATA%\drive-ingest-tool` on Windows, `~/.local/share/drive-ingest-tool` on Linux).
 
@@ -257,7 +279,7 @@ Settings are saved per user (`%LOCALAPPDATA%\drive-ingest-tool` on Windows, `~/.
 | `split_min` | `200` | ...and at least this many documents |
 | `max_depth` | `4` | Deepest level of the forest |
 
-## Privacy and safety
+<h2 align="center">Privacy and safety</h2>
 
 - **Read-only on the sources.** DataIngest never deletes, moves or modifies a scanned file. "Excluded" means "not uploaded", with the reason recorded.
 - **What the AI sees:** the file name, its last few folder names, type, size, month of modification, and the first 600 characters of text (2,500 for a second opinion). Not the file.
@@ -268,7 +290,7 @@ Settings are saved per user (`%LOCALAPPDATA%\drive-ingest-tool` on Windows, `~/.
 
 You are responsible for having the right to process the files you point it at.
 
-## Limitations and roadmap
+<h2 align="center">Limitations and roadmap</h2>
 
 Known limits today:
 
@@ -286,7 +308,7 @@ Planned:
 - Folder-level AI decisions for very large runs
 - English interface
 
-## Development
+<h2 align="center">Development</h2>
 
 ```bash
 ./run.sh --browser                           # Windows: .\run.bat --browser
@@ -307,7 +329,7 @@ Planned:
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## License
+<h2 align="center">License</h2>
 
 [MIT](LICENSE). The bundled IBM Plex Sans Hebrew font is under the [SIL Open Font License](app/static/fonts/OFL-IBMPlexSansHebrew.txt).
 
