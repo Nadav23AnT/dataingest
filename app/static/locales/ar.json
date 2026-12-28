@@ -336,5 +336,6 @@
  "The sign-in has expired. Sign in again.": "انتهت صلاحية تسجيل الدخول. سجّل الدخول مرة أخرى.",
  "A sign-in was found, but Google could not be reached to check it.": "تم العثور على تسجيل دخول، لكن تعذر الوصول إلى Google للتحقق منه.",
  "Not signed in to Google Cloud.": "لم يتم تسجيل الدخول إلى Google Cloud.",
- "The sign-in was not finished.": "لم يكتمل تسجيل الدخول."
+ "The sign-in was not finished.": "لم يكتمل تسجيل الدخول.",
+ "Early version, not ready for production.": "إصدار مبكر، غير جاهز للاستخدام الإنتاجي."
 }

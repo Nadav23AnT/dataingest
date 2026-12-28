@@ -1,10 +1,13 @@
 """The sign-in button runs gcloud, reports how it ended, and can be cancelled."""
 import os
+import socket
 import sys
+import threading
 import time
 
 import pytest
-from fastapi.testclient import TestClient
+import requests
+import uvicorn
 
 from app import signin
 from app.server import create_app
@@ -64,8 +67,27 @@ def test_cancel_stops_the_child(tmp_path, monkeypatch):
     assert not s.running and s.error == "" and os.path.getmtime(alive) == before
 
 
+class Client:
+    """The real server on a free local port."""
+
+    def __init__(self, app):
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        self.base, self.http = f"http://127.0.0.1:{port}", requests.Session()
+        self.http.trust_env = False
+        self.server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error"))
+        threading.Thread(target=self.server.run, daemon=True).start()
+        end = time.time() + 20
+        while not self.server.started and time.time() < end:
+            time.sleep(0.05)
+
+    def __getattr__(self, method):
+        return lambda path, **kw: getattr(self.http, method)(self.base + path, timeout=20, **kw)
+
+
 def test_api(tmp_path, monkeypatch):
-    c = TestClient(create_app("t"))
+    c = Client(create_app("t"))
     monkeypatch.setattr(signin, "identity", lambda: {"state": "none", "account": ""})
     monkeypatch.setattr(signin, "find_gcloud", lambda: None)
     assert c.get("/api/signin").status_code == 401
@@ -76,6 +98,7 @@ def test_api(tmp_path, monkeypatch):
     assert c.get("/api/signin", headers=H).json()["state"] == "running"
     assert c.delete("/api/signin", headers=H).status_code == 200
     assert c.get("/api/signin", headers=H).json()["state"] == "none"
+    c.server.should_exit = True
 
 
 @pytest.mark.parametrize("error, state", [("DefaultCredentialsError", "none"), ("RefreshError", "expired"), ("TransportError", "unknown")])

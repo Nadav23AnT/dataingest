@@ -16,9 +16,13 @@
 <p align="center">
   <a href="https://github.com/Nadav23AnT/siftgrove/actions/workflows/build.yml"><img src="https://github.com/Nadav23AnT/siftgrove/actions/workflows/build.yml/badge.svg" alt="build"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-personal_use_only-B87400.svg" alt="license: personal use only"></a>
+  <img src="https://img.shields.io/badge/status-not_production_ready-C2341D.svg" alt="status: not production ready">
   <img src="https://img.shields.io/badge/python-3.11%2B-blue" alt="python 3.11+">
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-lightgrey" alt="platforms">
 </p>
+
+> [!WARNING]
+> **Not ready for production (0.5.0).** Siftgrove is an early version under active development. It is covered by automated tests and has run end to end only against a simulated model and simulated storage, **not** yet against live AI providers, Cloud Storage and BigQuery. Try it on a small folder of copies, and do not rely on it for important data.
 
 <p align="center">
   <a href="https://github.com/Nadav23AnT/siftgrove/releases/latest/download/Siftgrove-windows-x64.exe"><img src="https://img.shields.io/badge/Download_for-Windows-1F3FE0?style=for-the-badge" alt="Download for Windows" height="40"></a>
@@ -48,7 +52,6 @@
 
 > **License: free for personal, non-commercial use only.** Any use in or for a business or another organization needs [written permission](#license) from Nadav Chen.
 
-> **Status: early release (0.5.0).** The whole flow is covered by automated tests and has been run end to end against a simulated model and simulated storage. It has **not** yet been validated against live AI providers, Cloud Storage and BigQuery. Treat the first real run as a pilot: start with a small folder.
 
 <h2 align="center">Contents</h2>
 

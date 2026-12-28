@@ -336,5 +336,6 @@
  "The sign-in has expired. Sign in again.": "Срок действия входа истёк. Войдите снова.",
  "A sign-in was found, but Google could not be reached to check it.": "Вход найден, но не удалось связаться с Google для проверки.",
  "Not signed in to Google Cloud.": "Вход в Google Cloud не выполнен.",
- "The sign-in was not finished.": "Вход не был завершён."
+ "The sign-in was not finished.": "Вход не был завершён.",
+ "Early version, not ready for production.": "Ранняя версия, не готова к промышленному использованию."
 }

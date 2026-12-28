@@ -336,5 +336,6 @@
  "The sign-in has expired. Sign in again.": "תוקף ההתחברות פג. יש להתחבר שוב.",
  "A sign-in was found, but Google could not be reached to check it.": "נמצאה התחברות, אבל אין גישה ל-Google כדי לבדוק אותה.",
  "Not signed in to Google Cloud.": "אין התחברות ל-Google Cloud.",
- "The sign-in was not finished.": "ההתחברות לא הושלמה."
+ "The sign-in was not finished.": "ההתחברות לא הושלמה.",
+ "Early version, not ready for production.": "גרסה מוקדמת, עדיין לא מוכנה ל-Production."
 }

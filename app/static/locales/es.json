@@ -336,5 +336,6 @@
  "The sign-in has expired. Sign in again.": "La sesión ha caducado. Inicia sesión de nuevo.",
  "A sign-in was found, but Google could not be reached to check it.": "Se encontró una sesión, pero no se pudo contactar con Google para comprobarla.",
  "Not signed in to Google Cloud.": "No has iniciado sesión en Google Cloud.",
- "The sign-in was not finished.": "No se completó el inicio de sesión."
+ "The sign-in was not finished.": "No se completó el inicio de sesión.",
+ "Early version, not ready for production.": "Versión temprana, no apta para producción."
 }
