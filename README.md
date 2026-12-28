@@ -440,6 +440,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Siftgrove is open source under the [Apache License 2.0](LICENSE). See also [NOTICE](NOTICE).
 
-Versions 0.1.0 to 0.3.0 were published as DataIngest under the MIT License, and version 0.4.0 was released under a personal-use license. The bundled IBM Plex Sans fonts are under the [SIL Open Font License](app/static/fonts/OFL-IBMPlexSansHebrew.txt).
+Versions 0.1.0 to 0.3.0 were published as DataIngest under the MIT License. The bundled IBM Plex Sans fonts are under the [SIL Open Font License](app/static/fonts/OFL-IBMPlexSansHebrew.txt).
 
 Siftgrove is a source-available project by Nadav Chen. [LinkedIn](https://www.linkedin.com/in/nadavchen97) · [GitHub](https://github.com/Nadav23AnT)

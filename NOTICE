@@ -8,7 +8,8 @@ IBM Plex Sans fonts (app/static/fonts)
 Copyright 2017 IBM Corp. with Reserved Font Name "Plex".
 SIL Open Font License 1.1, see the OFL-*.txt files next to the fonts.
 
-The built programs also bundle Python libraries, among them Requests:
+The built programs also bundle other software; see THIRD-PARTY-LICENSES.txt.
+Among it is Requests:
 
     Requests
     Copyright 2019 Kenneth Reitz

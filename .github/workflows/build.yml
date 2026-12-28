@@ -33,15 +33,20 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install
-        run: python -m pip install -r requirements.txt pytest pyinstaller
-      - name: Test
-        run: python -m pytest -q tests
+        run: python -m pip install -r requirements.txt pyinstaller
+      - name: Collect third-party licenses
+        run: python tools/third_party_licenses.py build/licenses/THIRD-PARTY-LICENSES.txt
       - name: Build single-file binary
         run: >
           pyinstaller --noconfirm --clean --onefile --windowed --name Siftgrove
           --add-data "${{ matrix.data }}"
+          --add-data "LICENSE:." --add-data "NOTICE:."
+          --add-data "build/licenses/THIRD-PARTY-LICENSES.txt:."
+          --exclude-module readline
           --collect-submodules uvicorn --collect-data docx --collect-data pptx
           launcher.py
+      - name: Check that no GPL library or test tool is in the binary
+        run: python tools/check_binary.py "dist/${{ matrix.artifact }}"
       - name: Rename
         shell: bash
         run: mv "dist/${{ matrix.artifact }}" "dist/${{ matrix.asset }}"
@@ -50,6 +55,11 @@ jobs:
         run: |
           chmod +x "dist/${{ matrix.asset }}"
           "dist/${{ matrix.asset }}" --selftest || { cat siftgrove-selftest.txt; exit 1; }
+      # pytest is installed only now, so that it cannot end up in the binary.
+      - name: Test
+        run: |
+          python -m pip install pytest
+          python -m pytest -q tests
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.asset }}
@@ -58,5 +68,9 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/${{ matrix.asset }}
+          files: |
+            dist/${{ matrix.asset }}
+            LICENSE
+            NOTICE
+          body_path: docs/release-notes/${{ github.ref_name }}.md
           generate_release_notes: true
