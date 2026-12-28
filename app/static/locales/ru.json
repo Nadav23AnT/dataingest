@@ -153,7 +153,7 @@
  "The defaults suit most cases. When the provider or Cloud Storage is busy, the app slows down by itself and speeds up again.": "Значения по умолчанию подходят в большинстве случаев. Если провайдер или Cloud Storage перегружены, приложение само замедляется, а потом ускоряется.",
  "Save": "Сохранить",
  "Save and test both models": "Сохранить и проверить обе модели",
- "Siftgrove is a source-available project by Nadav Chen. Free for personal use.": "Siftgrove: проект Надава Хена с доступным исходным кодом. Бесплатно для личного использования.",
+ "Siftgrove is an open source project by Nadav Chen, under the Apache 2.0 license.": "Siftgrove: проект Надава Хена с открытым исходным кодом, лицензия Apache 2.0.",
  "Text": "Текст",
  "Email": "Почта",
  "Scanned images": "Сканы",
