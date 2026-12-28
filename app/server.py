@@ -15,12 +15,13 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import ai, config, export, i18n, providers, rules, sources, upload
+from . import ai, config, export, i18n, providers, rules, signin, sources, upload
 from .i18n import t
 from .scanner import Run
 
 LINKS = {"linkedin": "https://www.linkedin.com/in/nadavchen97",
-         "github": "https://github.com/Nadav23AnT/siftgrove"}
+         "github": "https://github.com/Nadav23AnT/siftgrove",
+         "gcloud": "https://cloud.google.com/sdk/docs/install"}
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 
 
@@ -128,6 +129,7 @@ def create_app(token: str) -> FastAPI:
     app.state.window = None
     app.state.engine = None      # tests inject fakes here
     app.state.gcs = None
+    app.state.signin = signin.SignIn()
 
     def auth(x_token: str = Header(default="")):
         if x_token != token:
@@ -317,6 +319,26 @@ def create_app(token: str) -> FastAPI:
             if os.path.isfile(os.path.join(STATIC, "providers", f"{family}.{ext}")):
                 return f"/static/providers/{family}.{ext}"
         return None
+
+    @app.get("/api/signin", dependencies=[Depends(auth)])
+    def signin_state():
+        s = app.state.signin
+        if s.running:
+            return {"state": "running", "account": "", "error": "", "gcloud": True}
+        return {**signin.identity(), "error": s.error, "gcloud": bool(signin.find_gcloud())}
+
+    @app.post("/api/signin", dependencies=[Depends(auth)])
+    def signin_start():
+        try:
+            app.state.signin.start()
+        except ValueError as ex:
+            raise HTTPException(400, str(ex))
+        return {"ok": True}
+
+    @app.delete("/api/signin", dependencies=[Depends(auth)])
+    def signin_cancel():
+        app.state.signin.cancel()
+        return {"ok": True}
 
     @app.get("/api/providers", dependencies=[Depends(auth)])
     def list_providers():

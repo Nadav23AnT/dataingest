@@ -48,7 +48,7 @@
 
 > **License: free for personal, non-commercial use only.** Any use in or for a business or another organization needs [written permission](#license) from Nadav Chen.
 
-> **Status: early release (0.4.1).** The whole flow is covered by automated tests and has been run end to end against a simulated model and simulated storage. It has **not** yet been validated against live AI providers, Cloud Storage and BigQuery. Treat the first real run as a pilot: start with a small folder.
+> **Status: early release (0.5.0).** The whole flow is covered by automated tests and has been run end to end against a simulated model and simulated storage. It has **not** yet been validated against live AI providers, Cloud Storage and BigQuery. Treat the first real run as a pilot: start with a small folder.
 
 <h2 align="center">Contents</h2>
 
@@ -132,7 +132,7 @@ Siftgrove is built around one idea: **decide as much as possible for free, and s
 
 | Choosing a model for each stage | The review queue |
 |---|---|
-| ![Models](docs/images/models.png) | ![Review queue](docs/images/review.png) |
+| ![Google sign-in and models](docs/images/models.png) | ![Review queue](docs/images/review.png) |
 
 <h2 align="center">Install</h2>
 
@@ -204,13 +204,15 @@ Steps 4 to 7 need Google Cloud. Steps 1 to 3 do not.
 
 <h2 align="center">Google Cloud setup</h2>
 
-Siftgrove uses [Application Default Credentials](https://cloud.google.com/docs/authentication/provide-credentials-adc). There is no API key to paste and nothing secret inside the binary.
+**Sign in with your Google Cloud user. No API key is needed.** Open **Connection and target** and press **Sign in with Google**. Your browser opens Google's own sign-in page, and the app then shows who is signed in.
+
+The button uses the [gcloud CLI](https://cloud.google.com/sdk/docs/install), so install that first; the app links to it when it is missing. It does the same as running:
 
 ```bash
 gcloud auth application-default login
 ```
 
-A service account works too, either attached to the machine or through impersonation.
+Siftgrove never sees your password. It reads the sign-in through [Application Default Credentials](https://cloud.google.com/docs/authentication/provide-credentials-adc), so a service account works too, either attached to the machine or through impersonation. API keys are only for the [providers outside Google Cloud](#models-and-providers).
 
 The identity needs:
 
@@ -220,7 +222,7 @@ The identity needs:
 | Cloud Storage | `roles/storage.objectAdmin` on the target bucket | upload and manifest |
 | BigQuery | whatever your team uses to run SQL | you run the queries yourself |
 
-Then open **Connection and target** in the app and fill in the project, region and bucket.
+Then, on the same screen, fill in the project, region and bucket.
 
 Behind an SSL-inspecting proxy, Siftgrove uses the operating system's certificate store.
 

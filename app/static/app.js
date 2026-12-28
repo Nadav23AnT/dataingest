@@ -815,11 +815,45 @@ async function setProvider(add) {
 $('addProvider').onclick = () => setProvider(true);
 $('dropProvider').onclick = () => setProvider(false);
 
+/* ---------- Google Cloud sign-in ---------- */
+let signTimer = 0;
+function renderSignIn(s) {
+  const running = s.state === 'running', ok = s.state === 'ok', missing = !s.gcloud && !ok && s.state !== 'unknown';
+  $('signIn').hidden = running || !s.gcloud;
+  $('signIn').textContent = ok ? t('Switch user') : t('Sign in with Google');
+  $('signIn').className = ok ? 'plain' : '';
+  $('signCancel').hidden = !running;
+  $('getGcloud').hidden = !missing; $('signAgain').hidden = !missing;
+  const text = running ? t('Finish signing in, in the browser window that opened.')
+    : ok ? (s.account ? t('Signed in as {account}.', { account: s.account }) : t('Signed in to Google Cloud.'))
+    : missing ? t('The gcloud tool is not installed on this computer. Install it, then sign in here.')
+    : s.state === 'expired' ? t('The sign-in has expired. Sign in again.')
+    : s.state === 'unknown' ? t('A sign-in was found, but Google could not be reached to check it.')
+    : t('Not signed in to Google Cloud.');
+  $('signMsg').className = ok ? 's-ok' : 'mute';
+  $('signMsg').textContent = s.error ? text + ' ' + s.error : text;
+}
+async function checkSignIn(waited) {
+  clearTimeout(signTimer);
+  let s;
+  try { s = await api('/api/signin'); } catch (e) { $('signMsg').textContent = e.message; return; }
+  renderSignIn(s);
+  if (s.state === 'running') signTimer = setTimeout(() => checkSignIn(true), 1500);
+  else if (waited && s.state === 'ok' && $('setProject').value.trim() && $('setLocation').value.trim()) loadModels();
+}
+$('signIn').onclick = async () => {
+  try { await post('/api/signin'); checkSignIn(true); } catch (e) { $('signMsg').textContent = e.message; }
+};
+$('signCancel').onclick = async () => { await api('/api/signin', { method: 'DELETE' }).catch(() => {}); checkSignIn(); };
+$('getGcloud').onclick = () => post('/api/open-link/gcloud');
+$('signAgain').onclick = () => checkSignIn();
+
 async function openSettings() {
   $('setMsg').textContent = ''; $('setError').textContent = ''; $('checkOut').hidden = true; $('modelsMsg').textContent = '';
   const cfg = await api('/api/settings');
   modelList = await api('/api/models');
   fillSettings(cfg); renderModels(); syncProvider(); show('settings');
+  checkSignIn();
   if (cfg.project && cfg.location && modelList.for !== `${cfg.project}/${cfg.location}`) loadModels();
 }
 $('settingsBtn').onclick = openSettings;

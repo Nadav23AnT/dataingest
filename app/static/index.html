@@ -264,7 +264,14 @@
       <label class="field"><span translate="no">Project ID</span><input id="setProject" type="text" dir="ltr" placeholder="my-project-id"></label>
       <label class="field">Region<input id="setLocation" type="text" dir="ltr" placeholder="me-west1"></label>
     </div>
-    <p class="mute" data-t="Sign-in is the Google Cloud identity on this computer, with no key. If there is none: {cmd}"><span class="path" data-slot="cmd">gcloud auth application-default login</span></p>
+    <div class="actions">
+      <button id="signIn" hidden>Sign in with Google</button>
+      <button id="signCancel" class="plain" hidden>Cancel</button>
+      <button id="getGcloud" hidden>Install gcloud</button>
+      <button id="signAgain" class="plain" hidden>Check again</button>
+      <span id="signMsg" class="mute" role="status"></span>
+    </div>
+    <p class="mute">No API key is needed for Gemini, Claude on Vertex AI and Cloud Storage. The app uses your Google Cloud user, or a service account if one is set up on this computer.</p>
   </section>
   <section class="panel">
     <div class="rowhead">

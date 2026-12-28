@@ -172,7 +172,7 @@ def google_sessions():
     try:
         creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
     except google.auth.exceptions.DefaultCredentialsError:
-        raise AiError(t("No Google Cloud sign-in was found on this computer. Run: gcloud auth application-default login"))
+        raise AiError(t("No Google Cloud sign-in was found on this computer. Sign in under Connection and target."))
     return PerThread(lambda: AuthorizedSession(creds)), creds
 
 
