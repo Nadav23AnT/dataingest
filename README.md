@@ -254,7 +254,7 @@ Permissions: `bedrock:InvokeModel`, `bedrock:ListFoundationModels` and `bedrock:
 
 In the app's own folder, in files only your user can read. They are not encrypted, so on a shared machine prefer environment variables: `OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY`, `MISTRAL_API_KEY`, and the standard `AWS_*` ones. Prefer temporary AWS keys.
 
-Behind an SSL-inspecting proxy, Siftgrove uses the operating system's certificate store. The letter marks beside the models are ours; to show a provider's own icon, put an SVG or PNG named after its family (for example `gemini.svg`) in `app/static/providers/`.
+Behind an SSL-inspecting proxy, Siftgrove uses the operating system's certificate store. The symbols beside the models are ours, not the companies’ logos; to show a provider's own icon, put an SVG or PNG named after its family (for example `gemini.svg`) in `app/static/providers/`.
 
 <h2 align="center">Built for millions of files</h2>
 

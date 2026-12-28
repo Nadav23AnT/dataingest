@@ -721,12 +721,14 @@ const use = { ai: 'google', target: 'google' };
 let provs = [], modelList = { groups: [], for: '' }, showOff = false;
 const prov = (id) => provs.find((p) => p.id === id) || { name: id, family: 'custom' };
 
-// our own marks: a letter on a tint. A file in static/providers/ takes its place.
-const MARKS = { gemini: 'G', claude: 'C', openai: 'O', deepseek: 'D', mistral: 'M', aws: 'A', openrouter: 'R', custom: '⌁' };
+// our own symbols, from the sprite in index.html. A file in static/providers/ takes its place.
+const MARKS = { gemini: 'twins', claude: 'talk', openai: 'door', deepseek: 'deep', mistral: 'wind', aws: 'layers', openrouter: 'sign', custom: 'server' };
 function mark(id) {
   const p = prov(id);
   if (p.icon) return el('img', { class: 'mark', src: p.icon, alt: '' });
-  return el('span', { class: 'mark m-' + p.family, 'aria-hidden': 'true' }, MARKS[p.family] || '?');
+  const m = el('span', { class: 'mark m-' + p.family, 'aria-hidden': 'true' });
+  m.innerHTML = `<svg><use href="#i-${MARKS[p.family] || 'server'}"/></svg>`;
+  return m;
 }
 
 function readSettings() {

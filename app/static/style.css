@@ -272,3 +272,6 @@ img.mark{background:none;border-radius:0}
 .models .price{margin-inline-start:12px;color:var(--mute);font-size:13px;white-space:nowrap}
 .field input[type=search]{max-width:560px}
 .m-aws{background:#4A5A2C}.m-openrouter{background:#5A3E85}
+.ico,.mark svg{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.ico{width:26px;height:26px;margin-bottom:8px}
+.mark svg{width:68%;height:68%;stroke-width:2.1}
