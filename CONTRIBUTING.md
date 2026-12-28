@@ -10,7 +10,7 @@ Thank you for looking. Issues, ideas, translations and pull requests are all wel
 
 ## License of your contribution
 
-Siftgrove is free for personal use, and other uses need written permission from Nadav Chen ([LICENSE](LICENSE)). By opening a pull request you confirm that the work is yours to give, and you allow Nadav Chen to use, change, distribute and license it as part of Siftgrove on any terms, including paid ones. You keep the copyright to your work.
+Siftgrove is licensed under the [Apache License 2.0](LICENSE). Contributions come in under the same license (inbound=outbound): unless you state otherwise, what you submit is licensed under Apache 2.0, as section 5 of the license describes, with no additional terms. You keep the copyright to your work.
 
 ## Setup
 

@@ -15,7 +15,7 @@
 
 <p align="center">
   <a href="https://github.com/Nadav23AnT/siftgrove/actions/workflows/build.yml"><img src="https://github.com/Nadav23AnT/siftgrove/actions/workflows/build.yml/badge.svg" alt="build"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-personal_use_only-B87400.svg" alt="license: personal use only"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0-blue.svg" alt="license: Apache 2.0"></a>
   <img src="https://img.shields.io/badge/status-not_production_ready-C2341D.svg" alt="status: not production ready">
   <img src="https://img.shields.io/badge/python-3.11%2B-blue" alt="python 3.11+">
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20Linux-lightgrey" alt="platforms">
@@ -50,7 +50,7 @@
   <a href="docs/demo.mp4">Watch the full demo video (MP4)</a>
 </p>
 
-> **License: free for personal, non-commercial use only.** Any use in or for a business or another organization needs [written permission](#license) from Nadav Chen.
+> **License: open source under [Apache 2.0](#license).**
 
 
 <h2 align="center">Contents</h2>
@@ -438,18 +438,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 <h2 align="center">License</h2>
 
-The source is public, but this is not an open-source license. See the full [LICENSE](LICENSE).
+Siftgrove is open source under the [Apache License 2.0](LICENSE). See also [NOTICE](NOTICE).
 
-| Use | Allowed |
-|---|---|
-| Personal, non-commercial use, study and evaluation at home | Yes, free |
-| Forking on GitHub to propose a change | Yes |
-| Any use in or for a business, public body, school or other organization | Only with written permission |
-| Selling it, offering it as a service, or including it in a product | Only with written permission |
-| Distributing it or a changed version elsewhere | Only with written permission |
-
-**To ask for permission,** contact [Nadav Chen on LinkedIn](https://www.linkedin.com/in/nadavchen97) and describe the organization and the use.
-
-Versions 0.1.0 to 0.3.0 were published as DataIngest under the MIT License. The bundled IBM Plex Sans fonts are under the [SIL Open Font License](app/static/fonts/OFL-IBMPlexSansHebrew.txt).
+Versions 0.1.0 to 0.3.0 were published as DataIngest under the MIT License, and version 0.4.0 was released under a personal-use license. The bundled IBM Plex Sans fonts are under the [SIL Open Font License](app/static/fonts/OFL-IBMPlexSansHebrew.txt).
 
 Siftgrove is a source-available project by Nadav Chen. [LinkedIn](https://www.linkedin.com/in/nadavchen97) · [GitHub](https://github.com/Nadav23AnT)

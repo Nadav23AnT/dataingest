@@ -1,0 +1,14 @@
+Siftgrove, Copyright 2026 Nadav Chen
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party parts stay under their own licenses.
+
+IBM Plex Sans fonts (app/static/fonts)
+Copyright 2017 IBM Corp. with Reserved Font Name "Plex".
+SIL Open Font License 1.1, see the OFL-*.txt files next to the fonts.
+
+The built programs also bundle Python libraries, among them Requests:
+
+    Requests
+    Copyright 2019 Kenneth Reitz
