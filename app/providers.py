@@ -1,21 +1,29 @@
 """AI providers behind one call: complete(model, system, payload, schema) -> (answer, tokens_in, tokens_out).
 
-Google Cloud providers use the identity already on the machine. The others use an API key,
+Google Cloud and AWS use the account from accounts.py. The others use an API key,
 taken from an environment variable or from the key saved in the app's data folder.
 """
 import json
+import math
 import os
 import threading
 
+from . import accounts
 from .i18n import t
 from .parallel import Throttle, pmap, retry
 
 VERTEX, VERTEX_CLAUDE, ANTHROPIC, CUSTOM = "vertex", "vertex_claude", "anthropic", "custom"
+BEDROCK, OPENROUTER, GEMINI_KEY = "bedrock", "openrouter", "gemini"
 
 # id, name, family (picks the mark in the interface), auth, key env var, base url
 PROVIDERS = [
     {"id": VERTEX, "name": "Gemini on Vertex AI", "family": "gemini", "auth": "gcp", "in_project": True},
     {"id": VERTEX_CLAUDE, "name": "Claude on Vertex AI", "family": "claude", "auth": "gcp", "in_project": True},
+    {"id": BEDROCK, "name": "Amazon Bedrock", "family": "aws", "auth": "aws", "in_project": True},
+    {"id": OPENROUTER, "name": "OpenRouter", "family": "openrouter", "auth": "key", "env": "OPENROUTER_API_KEY",
+     "base": "https://openrouter.ai/api/v1"},
+    {"id": GEMINI_KEY, "name": "Gemini (API key)", "family": "gemini", "auth": "key", "env": "GEMINI_API_KEY",
+     "base": "https://generativelanguage.googleapis.com/v1beta"},
     {"id": ANTHROPIC, "name": "Claude (Anthropic API)", "family": "claude", "auth": "key", "env": "ANTHROPIC_API_KEY",
      "base": "https://api.anthropic.com/v1"},
     {"id": "openai", "name": "OpenAI", "family": "openai", "auth": "key", "env": "OPENAI_API_KEY",
@@ -28,6 +36,17 @@ PROVIDERS = [
      "env": "SIFTGROVE_API_KEY"},
 ]
 BY_ID = {p["id"]: p for p in PROVIDERS}
+# what the person chooses on the connection screen, and the providers behind each choice
+SERVICES = {"google": [VERTEX, VERTEX_CLAUDE], "aws": [BEDROCK], "openrouter": [OPENROUTER],
+            "other": [GEMINI_KEY, ANTHROPIC, "openai", "deepseek", "mistral", CUSTOM]}
+
+
+def service_providers(cfg: dict) -> list:
+    service = cfg.get("ai_service") or "google"
+    return [cfg.get("other_provider") or GEMINI_KEY] if service == "other" else SERVICES[service]
+
+
+CLOUD = ("gcp", "aws")
 BUSY_STATUS = {408, 409, 429, 500, 502, 503, 504, 529}
 MAX_OUT = 16000
 
@@ -60,16 +79,14 @@ def load_keys(path: str) -> dict:
 
 
 def save_key(path: str, provider: str, key: str):
-    if provider not in BY_ID or BY_ID[provider]["auth"] == "gcp":
+    if provider not in BY_ID or BY_ID[provider]["auth"] in CLOUD:
         raise ValueError(t("This provider has no key."))
     keys = load_keys(path)
     if key.strip():
         keys[provider] = key.strip()
     else:
         keys.pop(provider, None)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)   # readable by this user only
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(keys, f)
+    accounts.write_private(path, keys)
 
 
 def key_for(provider: str, keys_path: str):
@@ -87,7 +104,7 @@ def describe(keys_path: str) -> list:
     for p in PROVIDERS:
         item = {k: p.get(k) for k in ("id", "name", "family", "auth", "env")}
         item["in_project"] = bool(p.get("in_project"))
-        item["key"] = key_for(p["id"], keys_path)[1] if p["auth"] != "gcp" else None
+        item["key"] = key_for(p["id"], keys_path)[1] if p["auth"] not in CLOUD else None
         out.append(item)
     return out
 
@@ -163,16 +180,15 @@ def publisher_models(cfg, loc, publisher, sessions) -> list:
 NOT_TEXT = ("embedding", "image", "tts", "live", "audio", "robotics", "computer-use", "transcribe")
 
 
-def google_sessions():
-    """(per-thread authorized sessions, credentials) for the Google Cloud identity on this machine."""
-    import google.auth
+def google_sessions(project=""):
+    """(per-thread authorized sessions, credentials) for the Google Cloud account."""
     import google.auth.exceptions
     from google.auth.transport.requests import AuthorizedSession
     trust_os_certificates()
     try:
-        creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
-    except google.auth.exceptions.DefaultCredentialsError:
-        raise AiError(t("No Google Cloud sign-in was found on this computer. Sign in under Connection and target."))
+        creds = accounts.google_credentials(project)
+    except (google.auth.exceptions.DefaultCredentialsError, ValueError):
+        raise AiError(t("Not signed in to Google Cloud. Sign in under Connection and target."))
     return PerThread(lambda: AuthorizedSession(creds)), creds
 
 
@@ -211,7 +227,11 @@ def _loads(text: str):
     try:
         return json.loads(text)
     except ValueError as ex:
-        raise AiError(t("The model's answer was not usable: {error}", error=ex), "answer")
+        a, b = text.find("{"), text.rfind("}")           # some models write a sentence around the JSON
+        try:
+            return json.loads(text[a:b + 1])
+        except ValueError:
+            raise AiError(t("The model's answer was not usable: {error}", error=ex), "answer")
 
 
 def _unwrap(obj, is_wrapped):
@@ -235,6 +255,16 @@ class Gemini:
         return cls(lambda model, body: send(lambda: sessions.get().post(f"{base}{model}:generateContent", json=body, timeout=180)),
                    lambda: [n for n in publisher_models(cfg, cfg["location"], "google", sessions)
                             if n.startswith("gemini-") and not any(w in n for w in NOT_TEXT)])
+
+    @classmethod
+    def with_key(cls, key, base):
+        sessions, headers = _plain_sessions(), {"x-goog-api-key": key}
+
+        def names():
+            data = send(lambda: sessions.get().get(f"{base}/models?pageSize=1000", headers=headers, timeout=30))
+            ids = [m["name"].rsplit("/", 1)[-1] for m in data.get("models", []) if "generateContent" in m.get("supportedGenerationMethods", [])]
+            return sorted((n for n in ids if n.startswith("gemini-") and not any(w in n for w in NOT_TEXT)), reverse=True)
+        return cls(lambda model, body: send(lambda: sessions.get().post(f"{base}/models/{model}:generateContent", json=body, headers=headers, timeout=180)), names)
 
     def complete(self, model, system, payload, schema):
         body = {"systemInstruction": {"parts": [{"text": system}]},
@@ -347,6 +377,173 @@ class OpenAICompatible:
         return sorted(m["id"] for m in data.get("data", []) if m.get("id"))
 
 
+PROMPT_SCHEMA = "\n\nAnswer with one JSON object and nothing else. It must match this JSON Schema:\n"
+
+
+class OpenRouter(OpenAICompatible):
+    """Hundreds of models behind one key. The model list says what each one supports, and requests are built from that."""
+
+    def __init__(self, base, key):
+        super().__init__(base, key)
+        self._info, self._lock = None, threading.Lock()
+
+    def _list(self):
+        with self._lock:
+            if self._info is None:
+                data = send(lambda: self.sessions.get().get(f"{self.base}/models", headers=self.headers, timeout=60))
+                self._info = {m["id"]: m for m in data.get("data", []) if m.get("id")}
+            return self._info
+
+    @staticmethod
+    def _checked(resp):
+        """OpenRouter can report a provider's failure inside a 200 answer."""
+        choice = (resp.get("choices") or [{}])[0]
+        err = resp.get("error") or choice.get("error")
+        if err:
+            code = err.get("code")
+            raise AiError(f"{code}: {err.get('message', '')}", "busy" if code in BUSY_STATUS else "request" if code in (400, 413, 422) else "fatal")
+        return resp
+
+    def _options(self, model):
+        try:
+            info = self._list().get(model) or {}
+        except AiError:
+            info = {}
+        can = info.get("supported_parameters") or []
+        out = {"provider": {"data_collection": "deny"}}          # skip hosts that keep or train on the text
+        if "temperature" in can:
+            out["temperature"] = 0
+        if "reasoning" in can:                                    # sorting needs little thinking, and thinking is billed
+            out["reasoning"] = {"effort": "low" if (info.get("reasoning") or {}).get("mandatory", True) else "none"}
+        return out, can
+
+    def complete(self, model, system, payload, schema):
+        js, is_wrapped = wrapped(schema)
+        body, can = self._options(model)
+        if "structured_outputs" in can:
+            body["response_format"] = {"type": "json_schema", "json_schema": {"name": "answer", "strict": True, "schema": js}}
+            body["provider"]["require_parameters"] = True
+        else:
+            system += PROMPT_SCHEMA + json.dumps(js, ensure_ascii=False)
+            if "response_format" in can:
+                body["response_format"] = {"type": "json_object"}
+        resp = self._checked(self._chat({"model": model, **body,
+                                         "messages": [{"role": "system", "content": system}, {"role": "user", "content": payload}]}))
+        try:
+            text = resp["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError) as ex:
+            raise AiError(t("The model's answer was not usable: {error}", error=ex), "answer")
+        usage = resp.get("usage") or {}
+        return _unwrap(_loads(text), is_wrapped), usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)
+
+    def ping(self, model):
+        self._checked(self._chat({"model": model, "messages": [{"role": "user", "content": "ping"}], "provider": {"data_collection": "deny"}}))
+
+    def models(self):
+        send(lambda: self.sessions.get().get(f"{self.base}/key", headers=self.headers, timeout=30))   # the list is public, so prove the key
+        self._info = None
+        out = []
+        for mid, m in self._list().items():
+            kinds = (m.get("architecture") or {}).get("output_modalities") or ["text"]
+            if kinds != ["text"] or mid.startswith("openrouter/"):
+                continue
+            price = m.get("pricing") or {}
+            try:
+                a, b = float(price.get("prompt")) * 1e6, float(price.get("completion")) * 1e6
+                ok = math.isfinite(a) and math.isfinite(b) and a >= 0 and b >= 0
+            except (TypeError, ValueError):
+                ok = False
+            out.append({"id": mid, "price": [round(a, 3), round(b, 3)] if ok else None})
+        return sorted(out, key=lambda m: m["id"])
+
+
+class Bedrock:
+    """Any text model on Amazon Bedrock, through the Converse API."""
+    BUSY = {"ThrottlingException", "ServiceUnavailableException", "InternalServerException", "ModelTimeoutException", "ModelNotReadyException",
+            "TooManyRequestsException"}
+
+    def __init__(self, runtime, catalog=None):
+        self.runtime, self.catalog = runtime, catalog
+        self._no_schema, self._no_temperature = set(), set()
+
+    @classmethod
+    def connect(cls, cfg):
+        try:
+            return cls(accounts.aws_client(cfg, "bedrock-runtime"), accounts.aws_client(cfg, "bedrock"))
+        except ValueError as ex:
+            raise AiError(str(ex))
+
+    def _call(self, do):
+        from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError, ParamValidationError
+        from botocore.parsers import ResponseParserError
+        try:
+            return do()
+        except NoCredentialsError:
+            raise AiError(t("Not connected to AWS. Add access keys under Connection and target."))
+        except ClientError as ex:
+            err = ex.response.get("Error", {})
+            code = err.get("Code", "")
+            raise AiError(f"{code}: {err.get('Message', '')}", "busy" if code in self.BUSY else "request" if code == "ValidationException" else "fatal")
+        except ParamValidationError as ex:
+            raise AiError(str(ex))
+        except (BotoCoreError, ResponseParserError) as ex:
+            raise AiError(t("Network error: {error}", error=ex), "busy")
+
+    def _converse(self, model, system, payload, js, native):
+        # no maxTokens: the default is the most the model allows, which differs between models
+        body = {"modelId": model, "messages": [{"role": "user", "content": [{"text": payload}]}],
+                "system": [{"text": system if native else system + PROMPT_SCHEMA + json.dumps(js, ensure_ascii=False)}]}
+        if native:
+            body["outputConfig"] = {"textFormat": {"type": "json_schema", "structure": {"jsonSchema": {"name": "answer", "schema": json.dumps(js)}}}}
+        if model not in self._no_temperature:
+            body["inferenceConfig"] = {"temperature": 0}
+        try:
+            return self._call(lambda: self.runtime.converse(**body))
+        except AiError as ex:
+            if ex.kind != "request" or "temperature" not in str(ex) or "inferenceConfig" not in body:
+                raise
+            self._no_temperature.add(model)
+            body.pop("inferenceConfig")
+            return self._call(lambda: self.runtime.converse(**body))
+
+    def complete(self, model, system, payload, schema):
+        js, is_wrapped = wrapped(schema)
+        native = model not in self._no_schema
+        try:
+            resp = self._converse(model, system, payload, js, native)
+        except AiError as ex:
+            if ex.kind != "request" or not native:
+                raise
+            resp = self._converse(model, system, payload, js, False)      # older models take the schema only as text
+            self._no_schema.add(model)
+        if resp.get("stopReason") in ("max_tokens", "guardrail_intervened", "content_filtered"):
+            raise AiError(t("The model's answer was not usable: {error}", error=resp["stopReason"]), "answer")
+        text = "".join(b.get("text", "") for b in resp.get("output", {}).get("message", {}).get("content", []))
+        usage = resp.get("usage", {})
+        return _unwrap(_loads(text), is_wrapped), usage.get("inputTokens", 0), usage.get("outputTokens", 0)
+
+    def ping(self, model):
+        self._call(lambda: self.runtime.converse(modelId=model, messages=[{"role": "user", "content": [{"text": "ping"}]}], inferenceConfig={"maxTokens": 16}))
+
+    def models(self):
+        """Models to call directly, and the cross-region profiles through which newer models are offered."""
+        if not self.catalog:
+            return []
+        rows = self._call(lambda: self.catalog.list_foundation_models(byOutputModality="TEXT")).get("modelSummaries", [])
+        rows = [m for m in rows if "TEXT" in m.get("inputModalities", []) and m.get("modelLifecycle", {}).get("status", "ACTIVE") == "ACTIVE"]
+        known = {m["modelId"] for m in rows}
+        out, token = [m["modelId"] for m in rows if "ON_DEMAND" in m.get("inferenceTypesSupported", [])], None
+        for _ in range(20):
+            more = {"nextToken": token} if token else {}
+            page = self._call(lambda: self.catalog.list_inference_profiles(typeEquals="SYSTEM_DEFINED", maxResults=100, **more))
+            out += [p["inferenceProfileId"] for p in page.get("inferenceProfileSummaries", [])
+                    if any(m.get("modelArn", "").rsplit("/", 1)[-1] in known for m in p.get("models", []))]
+            token = page.get("nextToken")
+            if not token:
+                break
+        return sorted(set(out))
+
+
 def client(provider: str, cfg: dict, keys_path: str, google=None):
     """Build the client of one provider. `google` is a cached google_sessions() result."""
     if provider not in BY_ID:
@@ -355,13 +552,21 @@ def client(provider: str, cfg: dict, keys_path: str, google=None):
     if p["auth"] == "gcp":
         if not cfg.get("project") or not cfg.get("location"):
             raise AiError(t("The Project ID or region is missing on the connection screen."))
-        sessions = (google or google_sessions())[0]
+        sessions = (google or google_sessions(cfg["project"]))[0]
         return Gemini.vertex(cfg, sessions) if provider == VERTEX else Claude.vertex(cfg, sessions)
+    if p["auth"] == "aws":
+        if not cfg.get("aws_region"):
+            raise AiError(t("Choose an AWS region on the connection screen."))
+        return Bedrock.connect(cfg)
     key, _ = key_for(provider, keys_path)
     if not key and p["auth"] == "key":
         raise AiError(t("The API key for {name} is missing. Add it on the connection screen or in the environment variable {env}", name=p["name"], env=p["env"]))
     if provider == ANTHROPIC:
         return Claude.anthropic(key)
+    if provider == OPENROUTER:
+        return OpenRouter(p["base"], key)
+    if provider == GEMINI_KEY:
+        return Gemini.with_key(key, p["base"])
     base = cfg.get("base_url", "") if provider == CUSTOM else p["base"]
     if not base:
         raise AiError(t("The endpoint address is missing, for example http://localhost:11434/v1"))
@@ -382,7 +587,7 @@ class Engine:
         with self._lock:
             if provider not in self._clients:
                 if BY_ID.get(provider, {}).get("auth") == "gcp" and self._google is None:
-                    self._google = google_sessions()
+                    self._google = google_sessions(self.cfg.get("project", ""))
                 self._clients[provider] = client(provider, self.cfg, self.keys_path, self._google)
             return self._clients[provider]
 
@@ -413,17 +618,11 @@ class Engine:
         return out
 
     def catalog(self, suggested: dict) -> list:
-        """Every provider that is set up, with its models. On Vertex AI the catalog lists more than a project and
-        region can use, so each model gets one tiny call and is marked by whether it really answered."""
+        """The models of the chosen service. Google Cloud and AWS list more than an account and region can use,
+        so there each model gets one tiny call and is marked by whether it really answered."""
         out = []
-        for p in PROVIDERS:
-            pid = p["id"]
-            if pid == VERTEX_CLAUDE and not self.cfg.get("claude_on_vertex"):
-                continue
-            if p["auth"] == "key" and not key_for(pid, self.keys_path)[0]:
-                continue
-            if pid == CUSTOM and not self.cfg.get("base_url"):
-                continue
+        for pid in service_providers(self.cfg):
+            p = BY_ID[pid]
             group = {"provider": pid, "error": "", "models": []}
             out.append(group)
             try:
@@ -432,11 +631,12 @@ class Engine:
                     names = c.models()
                 except AiError as ex:
                     names, group["error"] = [], t("The provider returned no list, so known names are shown. {error}", error=ex)
-                names = list(dict.fromkeys(names or suggested.get(pid, [])))
+                price = {m["id"]: m.get("price") for m in names if isinstance(m, dict)}
+                names = list(dict.fromkeys([m["id"] if isinstance(m, dict) else m for m in names] or suggested.get(pid, [])))
                 chosen = [m for which in ("fast", "strong") for q, m in [self.stage(which)] if q == pid and m]
                 names += [m for m in chosen if m not in names]
-                if p["auth"] != "gcp":           # these lists are already limited to what the key may use
-                    group["models"] = [{"id": n, "ok": True, "note": ""} for n in names]
+                if p["auth"] not in CLOUD:
+                    group["models"] = [{"id": n, "ok": True, "note": "", "price": price.get(n)} for n in names]
                     continue
 
                 def probe(name):

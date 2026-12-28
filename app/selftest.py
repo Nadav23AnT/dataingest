@@ -5,6 +5,7 @@ Exit code 0 means it passed. On failure the reason is written to siftgrove-selft
 """
 import json
 import os
+import sqlite3
 import tempfile
 import traceback
 
@@ -24,7 +25,7 @@ def _check():
     from openpyxl import Workbook
     from pptx import Presentation
 
-    from . import i18n
+    from . import accounts, export, i18n, targets
     from .providers import gemini_function
     from .scanner import Run
     from .server import STATIC, create_app
@@ -67,4 +68,21 @@ def _check():
         run._thread.join(60)
         s = run.status()
         assert s["ai"]["keep"] == 3 and s["ai_error"] is None, s
+        out = os.path.join(tmp, "out")
+        cfg = {"target": "local", "local_dir": out, "bq_dataset": "ingest"}
+        run.decide("exclude", folder=root)
+        run.approve_structure()
+        run.start_upload(cfg, targets.Folder())
+        run._thread.join(60)
+        assert not run.error and run.delivery["documents"] == 3, run.error
+        db = sqlite3.connect(os.path.join(out, targets.DB_NAME))
+        assert db.execute(export.steps_for(run.delivery, cfg, run.run_id)[0]["sql"]).fetchall(), "the local table is empty"
+        db.close()
         run.db.close()
+
+    saved, accounts.STORE["dir"] = accounts.STORE["dir"], ""      # never touch the person's own keys
+    try:
+        for service in ("s3", "sts", "bedrock", "bedrock-runtime", "sso", "sso-oidc"):
+            accounts.aws_client({"aws_region": "us-east-1"}, service)
+    finally:
+        accounts.STORE["dir"] = saved

@@ -7,3 +7,4 @@ __pycache__/
 .pytest_cache/
 *.pyc
 siftgrove-selftest.txt
+app/_google_client.py

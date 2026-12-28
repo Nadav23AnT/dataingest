@@ -157,7 +157,7 @@
       <div class="actions"><button type="button" id="neClose" class="plain">Close</button><span id="neError" class="error" role="alert"></span></div>
     </form>
     <div class="approve" id="approve" hidden>
-      <p><strong id="approveTitle"></strong><br><span class="mute">The BigQuery tables are built from this structure. Click a branch to rename, merge or move it, then approve. A run that adds no branches skips this step.</span></p>
+      <p><strong id="approveTitle"></strong><br><span class="mute">The tables are built from this structure. Click a branch to rename, merge or move it, then approve. A run that adds no branches skips this step.</span></p>
       <button class="go" id="approveBtn">Approve the structure</button>
     </div>
   </section>
@@ -222,7 +222,7 @@
 
 <main id="handoff" class="view" hidden>
   <div class="head">
-    <div><h1>Everything is in the bucket. Continue in BigQuery</h1><p id="hBucket" class="mute path"></p></div>
+    <div><h1 id="hTitle"></h1><p id="hBucket" class="mute path"></p></div>
     <div class="actions"><button id="handoffBack" class="plain">Back to sorting</button></div>
   </div>
   <p id="hWarn" class="error" role="alert"></p>
@@ -232,12 +232,12 @@
       <h2>Topics</h2>
       <ul id="hColls" class="h"></ul>
       <p class="mute">The number beside each topic includes everything below it.</p>
-      <h2>Bucket layout</h2>
+      <h2>Folder layout</h2>
       <pre id="hLayout"></pre>
     </section>
     <section class="sql">
-      <h2>Queries, in the order to run them</h2>
-      <p class="mute">Built from a fixed template and this run's data, not written by a model. Copy them and run them in BigQuery.</p>
+      <h2 id="hSqlTitle"></h2>
+      <p class="mute">Built from a fixed template and this run's data, not written by a model.</p>
       <div id="hSql"></div>
     </section>
   </div>
@@ -245,33 +245,71 @@
 
 <main id="settings" class="view" hidden>
   <div class="head">
-    <div><h1>Connection and target</h1><p class="mute">Where files are uploaded, and which project and models do the AI classification. Saved for later runs.</p></div>
+    <div><h1>Connection and target</h1><p class="mute">Two choices, saved for later runs. Nothing else has to be installed.</p></div>
     <div class="actions"><button id="settingsBack" class="plain">Back</button></div>
   </div>
   <section class="panel">
-    <h2>Target</h2>
-    <label class="field">Target bucket<input id="setBucket" type="text" dir="ltr" placeholder="gs://bucket-name/prefix"></label>
-    <label class="field">BigQuery dataset<input id="setDataset" type="text" dir="ltr" placeholder="ingest"></label>
-    <div class="pair">
-      <label class="field">A branch splits when it holds more than this share of the run<input id="setSplitRatio" type="number" dir="ltr" step="0.005" min="0" max="1"></label>
-      <label class="field">and at least this many documents<input id="setSplitMin" type="number" dir="ltr" step="10" min="2"></label>
+    <h2>Where should the AI run?</h2>
+    <div class="grid four" role="group" aria-label="Where should the AI run?">
+      <button class="opt" data-ai="google" aria-pressed="false"><strong translate="no">Google Cloud</strong><span>Gemini and Claude on Vertex AI</span></button>
+      <button class="opt" data-ai="aws" aria-pressed="false"><strong translate="no">AWS</strong><span>Claude, Nova, Llama and more on Bedrock</span></button>
+      <button class="opt" data-ai="openrouter" aria-pressed="false"><strong translate="no">OpenRouter</strong><span>One API key for hundreds of models</span></button>
+      <button class="opt" data-ai="other" aria-pressed="false"><strong>Another API key</strong><span>Gemini, Claude, OpenAI, DeepSeek, Mistral or a local server</span></button>
     </div>
-    <p class="mute">Kept files are uploaded to the bucket in the same layout as the source, with the manifest files. The dataset name goes into the ready-made queries.</p>
+    <p id="leaves" class="mute">File names and the beginning of their text are sent to this provider. Make sure you are allowed to send them.</p>
+    <div id="keyBox" class="stack">
+      <div class="pair">
+        <label class="field" id="providerField">Provider<select id="keyProvider"></select></label>
+        <label class="field" id="keyField">API key<input id="keyValue" type="password" dir="ltr" autocomplete="off"></label>
+        <label class="field" id="baseField" hidden>Address (OpenAI-compatible)<input id="setBase" type="text" dir="ltr" placeholder="http://localhost:11434/v1"></label>
+      </div>
+      <div class="actions"><button id="addProvider">Connect</button><button id="dropProvider" class="plain" hidden>Remove the key</button><button id="getKey" class="plain" hidden>Get a key</button><span id="keyMsg" class="mute" role="status"></span></div>
+    </div>
   </section>
   <section class="panel">
-    <h2 translate="no">Google Cloud</h2>
+    <h2>Where should the files and the table go?</h2>
+    <div class="grid three" role="group" aria-label="Where should the files and the table go?">
+      <button class="opt" data-target="google" aria-pressed="false"><strong translate="no">Google Cloud</strong><span>Cloud Storage and BigQuery</span></button>
+      <button class="opt" data-target="aws" aria-pressed="false"><strong translate="no">AWS</strong><span>S3 and Athena</span></button>
+      <button class="opt" data-target="local" aria-pressed="false"><strong>This computer</strong><span>A folder with a ready SQLite database, no cloud needed</span></button>
+    </div>
+    <div class="pair">
+      <label class="field" id="gsField">Target bucket<input id="setBucket" type="text" dir="ltr" placeholder="gs://bucket-name/prefix"></label>
+      <label class="field" id="s3Field">Target bucket<input id="setS3" type="text" dir="ltr" placeholder="s3://bucket-name/prefix"></label>
+      <label class="field" id="dirField">Target folder<input id="setDir" type="text" dir="ltr"></label>
+      <button id="pickDir" class="plain" hidden>Choose a folder</button>
+      <label class="field" id="dsField">Dataset or database name<input id="setDataset" type="text" dir="ltr" placeholder="ingest"></label>
+    </div>
+  </section>
+  <section class="panel" id="googleBox">
+    <h2>Google Cloud account</h2>
+    <div class="actions">
+      <span id="signMsg" class="mute" role="status"></span>
+      <button id="signIn" hidden>Sign in with Google</button>
+      <button id="signCancel" class="plain" hidden>Cancel</button>
+      <button id="saFile" class="plain">Use a service account file</button>
+      <button id="signOut" class="plain" hidden>Sign out</button>
+      <input id="saInput" type="file" accept=".json,application/json" hidden>
+    </div>
     <div class="pair">
       <label class="field"><span translate="no">Project ID</span><input id="setProject" type="text" dir="ltr" placeholder="my-project-id"></label>
       <label class="field">Region<input id="setLocation" type="text" dir="ltr" placeholder="me-west1"></label>
+      <label class="field" id="claudeField">Region for Claude<select id="setClaudeLoc" dir="ltr"><option>global</option><option>eu</option><option>us</option></select></label>
     </div>
-    <div class="actions">
-      <button id="signIn" hidden>Sign in with Google</button>
-      <button id="signCancel" class="plain" hidden>Cancel</button>
-      <button id="getGcloud" hidden>Install gcloud</button>
-      <button id="signAgain" class="plain" hidden>Check again</button>
-      <span id="signMsg" class="mute" role="status"></span>
+  </section>
+  <section class="panel" id="awsBox">
+    <h2>AWS account</h2>
+    <div class="actions"><span id="awsMsg" class="mute" role="status"></span><button id="awsEdit" class="plain" hidden>Use other keys</button><button id="awsOut" class="plain" hidden>Remove the keys</button></div>
+    <div id="awsKeys" class="stack">
+      <p class="mute">Paste the access keys. A whole block copied from the AWS access portal works too.</p>
+      <div class="pair">
+        <label class="field">Access key ID<input id="awsId" type="text" dir="ltr" autocomplete="off" spellcheck="false"></label>
+        <label class="field">Secret access key<input id="awsSecret" type="password" dir="ltr" autocomplete="off"></label>
+        <label class="field">Session token (only for temporary keys)<input id="awsToken" type="password" dir="ltr" autocomplete="off"></label>
+      </div>
+      <div class="actions"><button id="awsSave">Connect</button></div>
     </div>
-    <p class="mute">No API key is needed for Gemini, Claude on Vertex AI and Cloud Storage. The app uses your Google Cloud user, or a service account if one is set up on this computer.</p>
+    <label class="field">Region<input id="setAwsRegion" type="text" dir="ltr" placeholder="us-east-1"></label>
   </section>
   <section class="panel">
     <div class="rowhead">
@@ -279,37 +317,34 @@
       <button id="loadModels">Fetch available models</button>
     </div>
     <p class="mute">The first-pass model sees every file, so choose a cheap one. The second-opinion model gets only what the first could not decide, and builds the topic forest.</p>
+    <p id="chosen" class="path" translate="no"></p>
     <p id="modelsMsg" class="mute" role="status"></p>
+    <label class="field" id="findField" hidden>Search the models<input id="findModel" type="search" dir="ltr" autocomplete="off"></label>
     <table id="modelTable" class="models" hidden>
       <thead><tr><th>Model</th><th class="pick">First pass</th><th class="pick">Second opinion</th><th>Status</th></tr></thead>
     </table>
     <button id="showOff" class="plain link" hidden></button>
+  </section>
+  <details class="more" id="advanced">
+    <summary>Advanced: language, topic size and speed</summary>
+    <div class="stack">
     <div class="pair">
       <label class="field">Language for topics and summaries<select id="setTopicLang"></select></label>
-      <p class="mute grow">The AI writes topic names, document types and reasons in this language. They also go into the BigQuery tables.</p>
+      <p class="mute grow">The AI writes topic names, document types and reasons in this language. They also go into the tables.</p>
     </div>
-    <details id="moreProviders">
-      <summary>More providers: Claude, OpenAI, DeepSeek, Mistral and a local server</summary>
-      <p class="mute">Optional. When you choose a provider outside Google Cloud, file names and the beginning of their text are sent to it. Make sure you are allowed to send them.</p>
-      <div class="pair">
-        <label class="field">Provider<select id="keyProvider"></select></label>
-        <label class="field" id="keyField">API key<input id="keyValue" type="password" dir="ltr" autocomplete="off"></label>
-        <label class="field" id="baseField" hidden>Address (OpenAI-compatible)<input id="setBase" type="text" dir="ltr" placeholder="http://localhost:11434/v1"></label>
-        <label class="field" id="claudeField" hidden>Region for Claude<select id="setClaudeLoc" dir="ltr"><option>global</option><option>eu</option><option>us</option></select></label>
-      </div>
-      <div class="actions"><button id="addProvider">Add</button><button id="dropProvider" class="plain" hidden>Remove</button><span id="keyMsg" class="mute" role="status"></span></div>
-    </details>
-  </section>
-  <section class="panel">
-    <h2>Working in parallel</h2>
+    <div class="pair">
+      <label class="field">A branch splits when it holds more than this share of the run<input id="setSplitRatio" type="number" dir="ltr" step="0.005" min="0" max="1"></label>
+      <label class="field">and at least this many documents<input id="setSplitMin" type="number" dir="ltr" step="10" min="2"></label>
+    </div>
     <div class="pair four">
       <label class="field">Folders and files read at once<input id="setScanW" type="number" dir="ltr" min="1" max="64"></label>
       <label class="field">Text extraction processes (0 = automatic)<input id="setExtractW" type="number" dir="ltr" min="0" max="64"></label>
       <label class="field">AI calls at once<input id="setAiW" type="number" dir="ltr" min="1" max="128"></label>
       <label class="field">Uploads at once<input id="setUploadW" type="number" dir="ltr" min="1" max="128"></label>
     </div>
-    <p class="mute">The defaults suit most cases. When the provider or Cloud Storage is busy, the app slows down by itself and speeds up again.</p>
-  </section>
+    <p class="mute">The defaults suit most cases. When the provider or the target is busy, the app slows down by itself and speeds up again.</p>
+    </div>
+  </details>
   <section class="panel">
     <div class="actions">
       <button id="saveSettings" class="go">Save</button>

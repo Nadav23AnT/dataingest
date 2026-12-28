@@ -15,13 +15,13 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import ai, config, export, i18n, providers, rules, signin, sources, upload
+from . import accounts, ai, config, export, i18n, providers, rules, sources, targets
 from .i18n import t
 from .scanner import Run
 
 LINKS = {"linkedin": "https://www.linkedin.com/in/nadavchen97",
          "github": "https://github.com/Nadav23AnT/siftgrove",
-         "gcloud": "https://cloud.google.com/sdk/docs/install"}
+         "openrouter": "https://openrouter.ai/settings/keys"}
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 
 
@@ -36,8 +36,8 @@ class Decide(BaseModel):
 class Settings(BaseModel):
     project: str = ""
     location: str = ""
-    model_fast: str = ""
-    model_strong: str = ""
+    model_fast: str | None = None
+    model_strong: str | None = None
     bucket: str | None = None
     bq_dataset: str = ""
     split_ratio: float | None = None
@@ -46,7 +46,12 @@ class Settings(BaseModel):
     provider_strong: str = ""
     base_url: str | None = None
     claude_location: str = ""
-    claude_on_vertex: int | None = None
+    ai_service: str = ""
+    other_provider: str = ""
+    target: str = ""
+    aws_region: str = ""
+    s3_bucket: str | None = None
+    local_dir: str | None = None
     content_language: str | None = None
     scan_workers: int | None = None
     extract_workers: int | None = None
@@ -61,6 +66,16 @@ class Language(BaseModel):
 class ApiKey(BaseModel):
     provider: str
     key: str = ""                # empty removes the saved key
+
+
+class GoogleFile(BaseModel):
+    text: str
+
+
+class AwsKeys(BaseModel):
+    access_key: str = ""
+    secret_key: str = ""
+    session_token: str = ""
 
 
 class StructureEdit(BaseModel):
@@ -129,7 +144,8 @@ def create_app(token: str) -> FastAPI:
     app.state.window = None
     app.state.engine = None      # tests inject fakes here
     app.state.gcs = None
-    app.state.signin = signin.SignIn()
+    app.state.signin = accounts.GoogleSignIn()
+    accounts.STORE["dir"] = os.path.dirname(data_dir())
 
     def auth(x_token: str = Header(default="")):
         if x_token != token:
@@ -320,25 +336,55 @@ def create_app(token: str) -> FastAPI:
                 return f"/static/providers/{family}.{ext}"
         return None
 
-    @app.get("/api/signin", dependencies=[Depends(auth)])
-    def signin_state():
+    @app.get("/api/google", dependencies=[Depends(auth)])
+    def google_state():
         s = app.state.signin
+        base = {"can_sign_in": accounts.google_client() is not None, "error": "" if s.running else s.error}
         if s.running:
-            return {"state": "running", "account": "", "error": "", "gcloud": True}
-        return {**signin.identity(), "error": s.error, "gcloud": bool(signin.find_gcloud())}
+            return {"state": "running", "account": "", "saved": False, **base}
+        return {**accounts.google_status(), **base}
 
-    @app.post("/api/signin", dependencies=[Depends(auth)])
-    def signin_start():
+    @app.post("/api/google/signin", dependencies=[Depends(auth)])
+    def google_signin():
         try:
             app.state.signin.start()
         except ValueError as ex:
             raise HTTPException(400, str(ex))
         return {"ok": True}
 
-    @app.delete("/api/signin", dependencies=[Depends(auth)])
-    def signin_cancel():
+    @app.delete("/api/google/signin", dependencies=[Depends(auth)])
+    def google_cancel():
         app.state.signin.cancel()
         return {"ok": True}
+
+    @app.post("/api/google/file", dependencies=[Depends(auth)])
+    def google_file(body: GoogleFile):
+        try:
+            return {"project": accounts.save_google_file(body.text)}
+        except ValueError as ex:
+            raise HTTPException(400, str(ex))
+
+    @app.delete("/api/google", dependencies=[Depends(auth)])
+    def google_out():
+        accounts.google_forget()
+        return {"ok": True}
+
+    @app.get("/api/aws", dependencies=[Depends(auth)])
+    def aws_state():
+        return accounts.aws_status(config.load(settings_path()))
+
+    @app.post("/api/aws", dependencies=[Depends(auth)])
+    def aws_save(body: AwsKeys):
+        try:
+            accounts.save_aws(body.access_key, body.secret_key, body.session_token)
+        except ValueError as ex:
+            raise HTTPException(400, str(ex))
+        return aws_state()
+
+    @app.delete("/api/aws", dependencies=[Depends(auth)])
+    def aws_out():
+        accounts.aws_forget()
+        return aws_state()
 
     @app.get("/api/providers", dependencies=[Depends(auth)])
     def list_providers():
@@ -364,14 +410,16 @@ def create_app(token: str) -> FastAPI:
     @app.post("/api/models", dependencies=[Depends(auth)])
     def refresh_models(body: Settings):
         cfg = set_settings(body)
-        out = {"groups": engine(cfg).catalog(config.SUGGESTED), "for": f"{cfg['project']}/{cfg['location']}"}
+        out = {"groups": engine(cfg).catalog(config.SUGGESTED), "for": config.models_key(cfg)}
+        cfg = config.save(settings_path(), config.recommend(cfg, out["groups"]))
         with open(saved_file("models.json"), "w", encoding="utf-8") as f:
             json.dump(out, f, ensure_ascii=False)
-        return out
+        return {**out, "settings": cfg}
 
     @app.get("/api/settings", dependencies=[Depends(auth)])
     def get_settings():
-        return config.load(settings_path())
+        cfg = config.load(settings_path())
+        return {**cfg, "models_key": config.models_key(cfg)}
 
     @app.post("/api/settings", dependencies=[Depends(auth)])
     def set_settings(body: Settings):
@@ -402,6 +450,8 @@ def create_app(token: str) -> FastAPI:
     @app.post("/api/run/ai", dependencies=[Depends(auth)])
     def ai_start():
         cfg = config.load(settings_path())
+        if not cfg["model_fast"] or not cfg["model_strong"]:
+            raise HTTPException(400, t('No model was chosen. Choose one for each stage under "Connection and target".'))
         cfg["labels_in"] = i18n.english_name(cfg["content_language"])      # fixed for the whole step
         try:
             current().start_ai(cfg, engine(cfg), ai.Cache(saved_file("ai-cache.sqlite")))
@@ -431,12 +481,12 @@ def create_app(token: str) -> FastAPI:
     def upload_start():
         cfg = config.load(settings_path())
         try:
-            gcs = app.state.gcs or upload.Gcs()
+            gcs = app.state.gcs or targets.open_target(cfg)
             current().start_upload(cfg, gcs)
         except ValueError as ex:
             raise HTTPException(400, str(ex))
         except Exception as ex:
-            raise HTTPException(400, t("No connection to Google Cloud. Check the connection screen. ({error})", error=ex))
+            raise HTTPException(400, t("No connection to the target. Check the connection screen. ({error})", error=ex))
         return current().status()
 
     @app.get("/api/run/handoff", dependencies=[Depends(auth)])
@@ -446,10 +496,9 @@ def create_app(token: str) -> FastAPI:
             raise HTTPException(404, t("Nothing has been uploaded yet."))
         cfg = config.load(settings_path())
         d = run.delivery
-        return {**d, "run_id": run.run_id, "failed": run.up["failed"], "dataset": cfg["bq_dataset"],
+        return {"target": "google", **d, "run_id": run.run_id, "failed": run.up["failed"], "dataset": cfg["bq_dataset"],
                 "forest": run.forest(limit=1000)["trees"],
-                "sql": export.sql_steps(cfg["project"] or "[PROJECT]", cfg["bq_dataset"], cfg["location"] or "[LOCATION]",
-                                        d["manifest"], d["raw"], d["collections"])}
+                "sql": export.steps_for(d, cfg, run.run_id)}
 
     @app.post("/api/run/export", dependencies=[Depends(auth)])
     def export_report():
