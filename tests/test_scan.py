@@ -79,6 +79,10 @@ def test_versions_other_languages():
         assert v.base_key(name) == "plan", name
     keep = v.pick_latest([(9, 1, "план черновик.docx"), (1, 2, "план окончательный.docx")])
     assert keep[1] == 2
+    for name in ["отчёт окончательный.docx", "отчёт финальный.docx"]:
+        assert v.base_key(nfd("NFD", name)) == v.base_key(nfd("NFD", "отчёт.docx")), name
+    keep = v.pick_latest([(9, 1, nfd("NFD", "отчёт.docx")), (1, 2, nfd("NFD", "отчёт окончательный.docx"))])
+    assert keep[1] == 2
     # Ordinary names that only look alike must not match.
     for name in ["Entwurfsplanung Halle 3.pdf", "копия паспорта.pdf", "Kopiervorlage.pdf",
                  "conversion 2.xlsx", "Versionen im Vergleich.docx", "the definitive guide.pdf",

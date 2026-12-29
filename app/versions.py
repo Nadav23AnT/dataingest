@@ -6,7 +6,7 @@ import re
 _L = r"[^\W\d_]"
 _FINAL = (r"final|סופית|סופי"
           rf"|(?<!{_L})(?:definitiv[oa]s?|d(?:é|e\u0301)finiti(?:f|ve)s?"      # es, fr
-          rf"|endg(?:ü|u\u0308)ltig\w*|окончательн\w*|финальн\w*)(?!{_L})")    # de, ru
+          rf"|endg(?:ü|u\u0308)ltig\w*|окончательн(?:\w|\u0306)*|финальн(?:\w|\u0306)*)(?!{_L})")    # de, ru
 _DRAFT = (r"draft|wip|טיוטה|טיוטא|טיוטת|לא סופי|להערות"
           rf"|(?<!{_L})(?:borrador(?:es)?|brouillons?|entwurf|черновик\w*"     # es, fr, de, ru
           rf"|(?:ال)?مسو\u0651?دة)(?!{_L})")                                    # ar

@@ -392,7 +392,7 @@ You are responsible for having the right to process the files you point it at.
 - Legacy Office formats (`.doc`, `.xls`, `.ppt`) and `.msg` pass through without a content check.
 - A run can be continued once its sorting has finished. A sort that was cut off starts again.
 - Plain-text files that are not UTF-8 or UTF-16 are read as Hebrew (Windows-1255), so older files in other encodings may be misread.
-- Drafts and versions are recognized by English and Hebrew file names only.
+- Drafts and versions are recognized by English, Hebrew, Spanish, French, German, Russian and Arabic file names only.
 - Binaries are not code-signed.
 
 <h2 align="center">Contributing</h2>
