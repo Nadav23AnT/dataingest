@@ -3,9 +3,9 @@ import fnmatch
 
 FILE_TYPES = {
     "pdf": [".pdf"],
-    "word": [".docx", ".doc", ".rtf"],
-    "excel": [".xlsx", ".xls", ".csv"],
-    "ppt": [".pptx", ".ppt"],
+    "word": [".docx", ".doc", ".rtf", ".odt"],
+    "excel": [".xlsx", ".xls", ".csv", ".ods"],
+    "ppt": [".pptx", ".ppt", ".odp"],
     "text": [".txt", ".md"],
     "mail": [".msg", ".eml"],
     "images": [".tif", ".tiff", ".jpg", ".jpeg", ".png"],
@@ -35,6 +35,7 @@ ZIP = (b"PK\x03\x04", b"PK\x05\x06")
 MAGIC = {
     ".pdf": (b"%PDF",),
     ".docx": ZIP, ".xlsx": ZIP, ".pptx": ZIP, ".zip": ZIP,
+    ".odt": ZIP, ".ods": ZIP, ".odp": ZIP,
     ".doc": (OLE,), ".xls": (OLE,), ".ppt": (OLE,), ".msg": (OLE,),
 }
 
