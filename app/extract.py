@@ -4,7 +4,7 @@ import email.policy
 
 MAX_CHARS = 4000
 TEXT_EXTS = {".txt", ".md", ".csv"}
-NEEDS_TEXT = {".pdf", ".docx", ".pptx", ".txt", ".md"}
+NEEDS_TEXT = {".pdf", ".docx", ".rtf", ".pptx", ".txt", ".md"}
 IMAGE_EXTS = {".tif", ".tiff", ".jpg", ".jpeg", ".png"}
 
 
@@ -53,6 +53,16 @@ def _docx(path):
     return "\n".join(out), None
 
 
+def _rtf(path):
+    from striprtf.striprtf import rtf_to_text
+    with open(path, "rb") as f:
+        raw = f.read()
+    if not raw.startswith(br"{\rtf"):
+        return None, "corrupt"
+    # Preserve bytes one-to-one. The RTF parser handles code pages and Unicode escapes.
+    return rtf_to_text(raw.decode("latin-1")), None
+
+
 def _xlsx(path):
     from openpyxl import load_workbook
     wb = load_workbook(path, read_only=True, data_only=True)
@@ -86,7 +96,7 @@ def _eml(path):
     return f"{msg.get('subject', '')}\n{body.get_content() if body else ''}", None
 
 
-HANDLERS = {".pdf": _pdf, ".docx": _docx, ".xlsx": _xlsx, ".pptx": _pptx, ".eml": _eml}
+HANDLERS = {".pdf": _pdf, ".docx": _docx, ".rtf": _rtf, ".xlsx": _xlsx, ".pptx": _pptx, ".eml": _eml}
 
 
 def needs_parser(ext: str) -> bool:
