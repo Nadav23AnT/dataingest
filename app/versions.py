@@ -1,12 +1,21 @@
 """Version and draft detection from file names only."""
 import re
 
-_FINAL = r"final|סופית|סופי"
-_DRAFT = r"draft|wip|טיוטה|טיוטא|טיוטת|לא סופי|להערות"
+# Other languages match whole words only: a letter of any script may not touch them.
+# Accented letters also accept the decomposed form (NFD) that macOS gives names.
+_L = r"[^\W\d_]"
+_FINAL = (r"final|סופית|סופי"
+          rf"|(?<!{_L})(?:definitiv[oa]s?|d(?:é|e\u0301)finiti(?:f|ve)s?"      # es, fr
+          rf"|endg(?:ü|u\u0308)ltig\w*|окончательн(?:\w|\u0306)*|финальн(?:\w|\u0306)*)(?!{_L})")    # de, ru
+_DRAFT = (r"draft|wip|טיוטה|טיוטא|טיוטת|לא סופי|להערות"
+          rf"|(?<!{_L})(?:borrador(?:es)?|brouillons?|entwurf|черновик\w*"     # es, fr, de, ru
+          rf"|(?:ال)?مسو\u0651?دة)(?!{_L})")                                    # ar
 _MARKERS = re.compile(
     r"\(\s*\d+\s*\)"                         # (1), (2)
     r"|(?<![a-zא-ת])(?:v|ver|rev|גרסה|גירסה)[\s._-]*\d+(?:\.\d+)?"   # v3, גרסה 2
+    rf"|(?<!{_L})(?:versi(?:ó|o\u0301?)n|верси[яи])[\s._-]*\d+(?:\.\d+)?"    # versión 2, версия 2
     r"|copy of|עותק של|[-–]\s*copy|[-–]\s*עותק|\bcopy\b"
+    rf"|[-–—]\s*(?:copia|copie|kopie|копия)(?!{_L})"                      # Windows: x - Kopie
     rf"|{_DRAFT}|{_FINAL}",
     re.IGNORECASE)
 _DRAFT_RE = re.compile(_DRAFT, re.IGNORECASE)
