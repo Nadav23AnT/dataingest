@@ -2,6 +2,8 @@
 
 Thank you for looking. Issues, ideas, translations and pull requests are all welcome.
 
+Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
+
 ## Ways to help
 
 - **Run it on a real file share** and report what was sorted wrong, slow or confusing. Remove private names from what you paste.
