@@ -1,8 +1,10 @@
 """Layer 2: local text extraction. Returns (text, problem); no network."""
+import codecs
 import email
 import email.policy
 
 MAX_CHARS = 4000
+READ_BYTES = 64 * 1024
 TEXT_EXTS = {".txt", ".md", ".csv"}
 NEEDS_TEXT = {".pdf", ".docx", ".rtf", ".pptx", ".txt", ".md"}
 IMAGE_EXTS = {".tif", ".tiff", ".jpg", ".jpeg", ".png"}
@@ -11,12 +13,15 @@ IMAGE_EXTS = {".tif", ".tiff", ".jpg", ".jpeg", ".png"}
 def _decode(raw: bytes) -> str:
     if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
         return raw.decode("utf-16", errors="replace")
-    for enc in ("utf-8-sig", "cp1255"):
-        try:
-            return raw.decode(enc)
-        except UnicodeDecodeError:
-            pass
-    return raw.decode("latin-1")
+    try:
+        # A full read may end inside a character; only then is an unfinished tail allowed.
+        return codecs.getincrementaldecoder("utf-8-sig")().decode(raw, final=len(raw) < READ_BYTES)
+    except UnicodeDecodeError:
+        pass
+    try:
+        return raw.decode("cp1255")
+    except UnicodeDecodeError:
+        return raw.decode("latin-1")
 
 
 def _pdf(path):
@@ -111,7 +116,7 @@ def extract(path: str, ext: str):
             return None, "scanned_no_text"
         if ext in TEXT_EXTS:
             with open(path, "rb") as f:
-                text, problem = _decode(f.read(64 * 1024)), None
+                text, problem = _decode(f.read(READ_BYTES)), None
         elif ext in HANDLERS:
             text, problem = HANDLERS[ext](path)
         else:
