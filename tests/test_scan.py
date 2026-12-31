@@ -24,6 +24,17 @@ def test_skip_dir():
     assert rules.skip_dir("נהלים") is None
 
 
+def test_shared_drive_metadata():
+    for name in ("#recycle", "#RECYCLE", "@eaDir", "__MACOSX"):
+        assert rules.skip_dir(name) == "system_dir"
+    for name in ("recycle", "#recycled", "@eaDirectory", "__MACOSX notes"):
+        assert rules.skip_dir(name) is None
+
+    assert rules.classify("._report.pdf", 10, 0, EXTS) == ("excluded", "temp_or_system")
+    for name in ("_report.pdf", ".report.pdf", "notes._report.pdf"):
+        assert rules.classify(name, 10, 0, EXTS) is None
+
+
 def test_run(tmp_path):
     root = tmp_path / "drive"
     (root / "a" / "node_modules").mkdir(parents=True)

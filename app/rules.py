@@ -15,12 +15,12 @@ FILE_TYPES = {
 SKIP_DIRS = {
     "windows", "program files", "program files (x86)", "programdata", "appdata",
     "system volume information", "recovery", "node_modules", ".git", "__pycache__",
-    ".venv", "venv", ".cache", ".idea", ".vscode",
+    ".venv", "venv", ".cache", ".idea", ".vscode", "#recycle", "@eadir", "__macosx",
 }
 
 JUNK_PATTERNS = [
     "~$*", "~*.tmp", "*.tmp", "*.temp", ".~lock.*#", "thumbs.db", "desktop.ini",
-    ".ds_store", "*.lnk", "*.crdownload", "*.part", "*.partial", "*.bak", "~wrl*.tmp",
+    ".ds_store", "._*", "*.lnk", "*.crdownload", "*.part", "*.partial", "*.bak", "~wrl*.tmp",
 ]
 
 ATTR_HIDDEN = 0x2
