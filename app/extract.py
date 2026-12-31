@@ -1,12 +1,14 @@
 """Layer 2: local text extraction. Returns (text, problem); no network."""
+import codecs
 import email
 import email.policy
 
 from charset_normalizer import from_bytes
 
 MAX_CHARS = 4000
+READ_BYTES = 64 * 1024
 TEXT_EXTS = {".txt", ".md", ".csv"}
-NEEDS_TEXT = {".pdf", ".docx", ".pptx", ".txt", ".md"}
+NEEDS_TEXT = {".pdf", ".docx", ".rtf", ".pptx", ".txt", ".md"}
 IMAGE_EXTS = {".tif", ".tiff", ".jpg", ".jpeg", ".png"}
 
 
@@ -14,7 +16,8 @@ def _decode(raw: bytes) -> str:
     if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
         return raw.decode("utf-16", errors="replace")
     try:
-        return raw.decode("utf-8-sig")
+        # A full read may end inside a character; only then is an unfinished tail allowed.
+        return codecs.getincrementaldecoder("utf-8-sig")().decode(raw, final=len(raw) < READ_BYTES)
     except UnicodeDecodeError:
         pass
 
@@ -63,6 +66,16 @@ def _docx(path):
     return "\n".join(out), None
 
 
+def _rtf(path):
+    from striprtf.striprtf import rtf_to_text
+    with open(path, "rb") as f:
+        raw = f.read()
+    if not raw.startswith(br"{\rtf"):
+        return None, "corrupt"
+    # Preserve bytes one-to-one. The RTF parser handles code pages and Unicode escapes.
+    return rtf_to_text(raw.decode("latin-1")), None
+
+
 def _xlsx(path):
     from openpyxl import load_workbook
     wb = load_workbook(path, read_only=True, data_only=True)
@@ -96,7 +109,7 @@ def _eml(path):
     return f"{msg.get('subject', '')}\n{body.get_content() if body else ''}", None
 
 
-HANDLERS = {".pdf": _pdf, ".docx": _docx, ".xlsx": _xlsx, ".pptx": _pptx, ".eml": _eml}
+HANDLERS = {".pdf": _pdf, ".docx": _docx, ".rtf": _rtf, ".xlsx": _xlsx, ".pptx": _pptx, ".eml": _eml}
 
 
 def needs_parser(ext: str) -> bool:
@@ -111,7 +124,7 @@ def extract(path: str, ext: str):
             return None, "scanned_no_text"
         if ext in TEXT_EXTS:
             with open(path, "rb") as f:
-                text, problem = _decode(f.read(64 * 1024)), None
+                text, problem = _decode(f.read(READ_BYTES)), None
         elif ext in HANDLERS:
             text, problem = HANDLERS[ext](path)
         else:

@@ -110,7 +110,7 @@ Siftgrove is built around one idea: **decide as much as possible for free, and s
 |---|---|---|
 | **Scan** | Metadata only. Files are not opened. System folders and links are skipped and recorded. | none |
 | **Local rules** | Temp and system files, unselected types, empty files, exact duplicates (SHA-256). | none |
-| **Content and versions** | Text extraction on this machine (PDF, Word, Excel, PowerPoint, text, `.eml`). Old versions and drafts by name. Password-protected, scanned and corrupt files are flagged. | local CPU |
+| **Content and versions** | Text extraction on this machine (PDF, Word, RTF, Excel, PowerPoint, text, `.eml`). Old versions and drafts by name. Password-protected, scanned and corrupt files are flagged. | local CPU |
 | **AI classification** | A short card per file (name, folder, date, first 600 characters), 30 files per call. The cheap model answers first; only its unsure answers go to the stronger model with more text. Answers are cached. | tokens |
 | **Review queue** | Whatever is still undecided comes to you, grouped by reason. Decide per file, per group or per folder, and folder decisions are remembered. | your time |
 | **Topic forest** | Kept files are placed in a forest of subject areas. A branch splits into sub-topics only when it is large enough, so depth follows the data. Node ids are stable across runs. | a few calls |
