@@ -2,6 +2,8 @@
 import email
 import email.policy
 
+from charset_normalizer import from_bytes
+
 MAX_CHARS = 4000
 TEXT_EXTS = {".txt", ".md", ".csv"}
 NEEDS_TEXT = {".pdf", ".docx", ".pptx", ".txt", ".md"}
@@ -11,12 +13,20 @@ IMAGE_EXTS = {".tif", ".tiff", ".jpg", ".jpeg", ".png"}
 def _decode(raw: bytes) -> str:
     if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
         return raw.decode("utf-16", errors="replace")
-    for enc in ("utf-8-sig", "cp1255"):
-        try:
-            return raw.decode(enc)
-        except UnicodeDecodeError:
-            pass
-    return raw.decode("latin-1")
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        pass
+
+    # The same bytes can spell Hebrew or Cyrillic. Prefer the historical
+    # Hebrew fallback unless there is a coherent Windows-1251 reading.
+    match = from_bytes(raw).best()
+    if match is not None and match.encoding == "cp1251" and match.coherence >= 0.4:
+        return str(match)
+    try:
+        return raw.decode("cp1255")
+    except UnicodeDecodeError:
+        return raw.decode("latin-1")
 
 
 def _pdf(path):
