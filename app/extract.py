@@ -2,12 +2,16 @@
 import codecs
 import email
 import email.policy
+import re
+
+from charset_normalizer import from_bytes
 
 MAX_CHARS = 4000
 READ_BYTES = 64 * 1024
 TEXT_EXTS = {".txt", ".md", ".csv"}
 NEEDS_TEXT = {".pdf", ".docx", ".rtf", ".pptx", ".txt", ".md"}
 IMAGE_EXTS = {".tif", ".tiff", ".jpg", ".jpeg", ".png"}
+HEBREW_MEDIAL_FINAL = re.compile(r"[\u05da\u05dd\u05df\u05e3\u05e5][\u05d0-\u05ea]+")
 
 
 def _decode(raw: bytes) -> str:
@@ -18,10 +22,21 @@ def _decode(raw: bytes) -> str:
         return codecs.getincrementaldecoder("utf-8-sig")().decode(raw, final=len(raw) < READ_BYTES)
     except UnicodeDecodeError:
         pass
+
     try:
-        return raw.decode("cp1255")
+        fallback = raw.decode("cp1255")
     except UnicodeDecodeError:
-        return raw.decode("latin-1")
+        fallback = raw.decode("latin-1")
+    else:
+        # A final-form Hebrew letter followed by another letter in the same
+        # word is unusual. One such word alone is not enough to switch encodings.
+        if len(HEBREW_MEDIAL_FINAL.findall(fallback)) < 2:
+            return fallback
+
+    match = from_bytes(raw).best()
+    if match is not None and match.encoding == "cp1251" and match.coherence >= 0.4:
+        return str(match)
+    return fallback
 
 
 def _pdf(path):
